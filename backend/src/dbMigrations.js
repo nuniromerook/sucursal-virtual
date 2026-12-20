@@ -127,10 +127,13 @@ async function runEcosystemMigrations(pool) {
     ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS stock_descontado BOOLEAN NOT NULL DEFAULT false;
   `);
 
-  // 8. Configuración de balanza EAN-13 por sucursal
+  // 8. Configuración de balanza EAN-13 por sucursal (DDL no admite bind $1 en PostgreSQL)
+  const defaultBalanzaLiteral = JSON.stringify(DEFAULT_CONFIG_BALANZA).replace(
+    /'/g,
+    "''",
+  );
   await pool.query(
-    `ALTER TABLE sucursales ADD COLUMN IF NOT EXISTS config_balanza JSONB NOT NULL DEFAULT $1::jsonb;`,
-    [JSON.stringify(DEFAULT_CONFIG_BALANZA)],
+    `ALTER TABLE sucursales ADD COLUMN IF NOT EXISTS config_balanza JSONB NOT NULL DEFAULT '${defaultBalanzaLiteral}'::jsonb;`,
   );
 
   // 9. Sesiones de Caja Diaria (Caja 1 y Caja 2 en Luis Guillón)
