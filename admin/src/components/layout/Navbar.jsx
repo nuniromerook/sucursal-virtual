@@ -1,26 +1,42 @@
 // admin/src/components/layout/Navbar.jsx
 import { useRef, useEffect } from "react";
-import { Menu, Search, Volume2, Bell, LogOut } from "lucide-react";
+import {
+  Menu,
+  Search,
+  Volume2,
+  Bell,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from "lucide-react";
 import { useAdmin } from "../../context/AdminContext";
 import { useSocket } from "../../context/SocketContext";
 import { useAuth } from "../../context/AuthContext";
 import { useTabNavigation } from "../../context/TabNavigationContext";
 
 const TAB_LABELS = {
+  pos: "POS Mostrador & Caja",
   pedidos: "Comandas Web (KDS)",
+  stock: "Stock & Cámara",
   catalogo: "Catálogo & Precios",
   ingresos: "Ingreso de Carne",
+  mi_sueldo: "Mi Sueldo",
   combos: "Combos & Promos",
   banners: "Banners Portada",
   contenido: "Contenido / Inicio",
   clientes: "Clientes & Club",
   notificaciones: "Difusión Push",
   metricas: "Cierre Operativo",
-  equipo: "Equipo & Roles",
-  ajustes: "Sucursal & Horarios",
+  equipo: "Equipo & Sueldos",
+  ajustes: "Sucursal & Balanzas",
 };
 
-export default function Navbar({ onOpenMobileMenu, onOpenCommandPalette }) {
+export default function Navbar({
+  onOpenMobileMenu,
+  onOpenCommandPalette,
+  desktopSidebarCollapsed = false,
+  onToggleDesktopSidebar,
+}) {
   const { pedidosPendientesCount, selectedSucursal } = useAdmin();
   const { isConnected, reproducirSonidoComanda } = useSocket();
   const { user, logout } = useAuth();
@@ -56,6 +72,30 @@ export default function Navbar({ onOpenMobileMenu, onOpenCommandPalette }) {
         >
           <Menu className="w-4 h-4" />
         </button>
+
+        {onToggleDesktopSidebar && (
+          <button
+            type="button"
+            onClick={onToggleDesktopSidebar}
+            title={
+              desktopSidebarCollapsed
+                ? "Mostrar barra lateral (Ctrl+B)"
+                : "Ocultar barra lateral (Ctrl+B)"
+            }
+            aria-label={
+              desktopSidebarCollapsed
+                ? "Mostrar barra lateral"
+                : "Ocultar barra lateral"
+            }
+            className="hidden lg:inline-flex p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
+          >
+            {desktopSidebarCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
+          </button>
+        )}
 
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-sm font-extrabold text-slate-900 tracking-tight truncate">

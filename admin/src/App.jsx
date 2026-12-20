@@ -36,14 +36,36 @@ function AppContent() {
   const { activeTab } = useTabNavigation();
   const [totalCortes, setTotalCortes] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("valette_admin_sidebar_collapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
   const [commandOpen, setCommandOpen] = useState(false);
 
-  // Atajo global Ctrl+K / Cmd+K para saltar rápido entre módulos
+  const toggleDesktopSidebar = () => {
+    setDesktopSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("valette_admin_sidebar_collapsed", next ? "1" : "0");
+      } catch {
+        // Ignorar error de storage
+      }
+      return next;
+    });
+  };
+
+  // Atajos globales: Ctrl+K (buscador) y Ctrl+B (contraer/expandir sidebar en desktop)
   useEffect(() => {
     const onKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setCommandOpen((v) => !v);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        toggleDesktopSidebar();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -82,15 +104,22 @@ function AppContent() {
         totalCortes={totalCortes}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
+        desktopCollapsed={desktopSidebarCollapsed}
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
         <Navbar
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onOpenCommandPalette={() => setCommandOpen(true)}
+          desktopSidebarCollapsed={desktopSidebarCollapsed}
+          onToggleDesktopSidebar={toggleDesktopSidebar}
         />
 
-        <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto pb-24 lg:pb-8">
+        <main
+          className={`flex-1 p-4 lg:p-6 w-full mx-auto pb-24 lg:pb-8 transition-[max-width] duration-200 ${
+            desktopSidebarCollapsed ? "max-w-[1360px]" : "max-w-[1440px]"
+          }`}
+        >
           {canUsePos && (
             <div style={{ display: effectiveTab === "pos" ? "block" : "none" }}>
               <PosMostradorPage />

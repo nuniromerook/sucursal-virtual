@@ -26,6 +26,7 @@ export default function Sidebar({
   totalCortes = 0,
   mobileOpen = false,
   onCloseMobile,
+  desktopCollapsed = false,
 }) {
   const { pedidosPendientesCount, selectedSucursal } = useAdmin();
   const { isManager, isCajero, isCortador } = useAuth();
@@ -165,34 +166,38 @@ export default function Sidebar({
       )}
 
       <aside
-        className={`fixed lg:sticky top-0 left-0 z-50 lg:z-20 h-screen w-[236px] shrink-0 bg-white border-r border-slate-200 flex flex-col select-none transition-transform duration-200 ${
+        aria-hidden={desktopCollapsed ? undefined : false}
+        className={`fixed lg:sticky top-0 left-0 z-50 lg:z-20 h-screen w-66.25 shrink-0 bg-white border-r border-slate-200 flex flex-col select-none transition-all duration-200 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+        } ${
+          desktopCollapsed
+            ? "lg:w-0 lg:border-r-0 lg:overflow-hidden lg:opacity-0 lg:pointer-events-none"
+            : "lg:w-66.25 lg:opacity-100"
         }`}
       >
         {/* Marca Valette OS compacta */}
-        <div className="h-[52px] px-4 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
+        <div className="relative h-fit py-1 border-b border-slate-200/80 flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => handleSelectTab("pedidos")}
-            className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+            className="flex w-full items-center gap-2 px-2 min-w-0 text-left cursor-pointer"
           >
-            <div className="w-7 h-7 rounded-lg bg-[#002244] text-white flex items-center justify-center font-black text-xs tracking-tight shrink-0">
-              AV
+            <div className="aspect-square size-18">
+              <img src="/favicon.svg" alt="Logo" className="" />
             </div>
-            <div className="min-w-0 leading-tight">
-              <div className="text-xs font-extrabold tracking-tight text-slate-900 truncate">
-                VALETTE OS
+            <div className="flex w-px h-15 bg-slate-300" />
+            <div className="flex flex-col">
+              <div className="font-extrabold tracking-tight text-slate-900 truncate text-center -space-y-2">
+                <p className="text-sm">Abastecedora</p>
+                <p className="text-3xl">Valette</p>
               </div>
-              <div className="text-[10px] font-medium text-slate-500 truncate">
-                Gestión Interna
+              <div className="text-[10px] font-medium text-slate-500 truncate text-center">
+                Gestión Administrativa Interna
               </div>
             </div>
           </button>
 
-          <div className="flex items-center gap-1.5">
-            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">
-              v2.0
-            </span>
+          <div className="flex absolute top-2 right-2 items-center gap-1.5">
             <button
               type="button"
               onClick={onCloseMobile}
@@ -251,7 +256,7 @@ export default function Sidebar({
                       }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
-                        <Icon className="w-4 h-4 shrink-0 stroke-[2]" />
+                        <Icon className="w-4 h-4 shrink-0 stroke-2" />
                         <span className="truncate">{item.label}</span>
                       </span>
                       {item.badge !== null && item.badge !== undefined && (

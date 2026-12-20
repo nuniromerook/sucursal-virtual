@@ -23,6 +23,7 @@ import {
   Ban,
   AlertTriangle,
   X,
+  MoreVertical,
 } from "lucide-react";
 import { VITE_API_URL } from "../config/api";
 import { useAdmin } from "../context/AdminContext";
@@ -96,6 +97,23 @@ export default function PosMostradorPage() {
   const [cerrarModal, setCerrarModal] = useState(false);
   const [efectivoReal, setEfectivoReal] = useState("");
   const [notasCierre, setNotasCierre] = useState("");
+
+  // Menú contextual de 3 puntos por fila en tabla de cortes
+  const [rowMenu, setRowMenu] = useState(null); // { product, top, right }
+
+  useEffect(() => {
+    if (!rowMenu) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") setRowMenu(null);
+    };
+    const onScroll = () => setRowMenu(null);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [rowMenu]);
 
   const fetchPosEstado = useCallback(async () => {
     const res = await fetch(
@@ -782,9 +800,9 @@ export default function PosMostradorPage() {
 
       {/* VISTA 1: MOSTRADOR POS */}
       {viewMode === "pos" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          {/* Izquierda: Escáner EAN-13 + Catálogo con Stock en Vivo */}
-          <div className="lg:col-span-7 xl:col-span-8 space-y-3">
+        <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-4 items-start">
+          {/* Bloque 1: Escáner EAN-13 + Filtros de cortes */}
+          <div className="lg:col-span-7 xl:col-span-8 lg:col-start-1 lg:row-start-1 space-y-3">
             {/* Barra de escaneo código de barras EAN-13 / PLU */}
             <form
               onSubmit={handleBarcodeSubmit}
@@ -835,105 +853,14 @@ export default function PosMostradorPage() {
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder="Filtrar corte..."
-                  className="pl-8 pr-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs outline-none focus:border-[#002244] w-full sm:w-44"
+                  className="pl-8 pr-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs outline-none focus:border-[#002244] w-full sm:w-48"
                 />
               </div>
             </div>
-
-            {/* Grilla rápida de cortes con Stock Vivo de Cámara/Mostrador */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
-              {productosFiltrados.map((p) => {
-                const precioMos = Number(p.precio_efectivo_mostrador ?? p.precio ?? 0);
-                const difWeb =
-                  p.precio_mostrador !== null &&
-                  Number(p.precio_mostrador) !== Number(p.precio);
-                const isLow =
-                  !p.sin_stock &&
-                  p.stock_minimo > 0 &&
-                  p.stock_actual <= p.stock_minimo;
-
-                return (
-                  <div
-                    key={p.id}
-                    onClick={() => handleTapProduct(p)}
-                    className={`p-3 rounded-2xl border text-left cursor-pointer transition-all active:scale-[0.98] flex flex-col justify-between gap-2 bg-white hover:border-[#002244] shadow-2xs ${
-                      p.sin_stock
-                        ? "border-rose-200 bg-rose-50/40"
-                        : isLow
-                          ? "border-amber-300"
-                          : "border-slate-200"
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-1">
-                        <span className="text-xs font-extrabold text-slate-900 leading-snug line-clamp-2">
-                          {p.nombre_producto}
-                        </span>
-                        {p.plu && (
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px] font-bold shrink-0">
-                            {p.plu}
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1.5 flex items-baseline gap-1.5">
-                        <span className="text-sm font-black text-[#002244] font-mono">
-                          {formatMoney(precioMos)}
-                        </span>
-                        <span className="text-[10px] text-slate-400">
-                          /{p.unidad_medida || "kg"}
-                        </span>
-                      </div>
-                      {difWeb && (
-                        <div className="text-[10px] text-slate-400 font-mono">
-                          Web {formatMoney(p.precio)}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-between gap-1 pt-2 border-t border-slate-100">
-                      <span
-                        className={`text-[10px] font-bold font-mono inline-flex items-center gap-1 ${
-                          p.sin_stock
-                            ? "text-[#c53030]"
-                            : isLow
-                              ? "text-amber-700"
-                              : "text-emerald-700"
-                        }`}
-                      >
-                        {isLow && <AlertTriangle className="w-3 h-3" />}
-                        <span>
-                          {p.sin_stock
-                            ? "Agotado"
-                            : p.stock_actual > 0 || p.modo_stock === "estricto"
-                              ? formatWeight(p.stock_actual, p.unidad_medida)
-                              : "Disp."}
-                        </span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => handleQuickOutOfStock(e, p)}
-                        title={
-                          p.sin_stock
-                            ? "Volver a habilitar en mostrador y web"
-                            : "Marcar agotado en mostrador y web al instante"
-                        }
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase cursor-pointer border ${
-                          p.sin_stock
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : "bg-slate-50 text-slate-500 border-slate-200 hover:bg-rose-50 hover:text-[#c53030] hover:border-rose-200"
-                        }`}
-                      >
-                        {p.sin_stock ? "Activar" : "Agotar"}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
           </div>
 
-          {/* Derecha: Ticket Activo de Caja */}
-          <div className="lg:col-span-5 xl:col-span-4 bg-white rounded-3xl border border-slate-200 shadow-native overflow-hidden flex flex-col lg:sticky lg:top-20">
+          {/* Bloque 2: Ticket Activo de Caja (en mobile queda debajo del filtro y antes de la tabla; en desktop fijo a la derecha) */}
+          <div className="lg:col-span-5 xl:col-span-4 lg:col-start-8 xl:col-start-9 lg:row-start-1 lg:row-span-2 bg-white rounded-3xl border border-slate-200 shadow-native overflow-hidden flex flex-col lg:sticky lg:top-20">
             <div className="px-4 py-3 bg-[#002244] text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ShoppingBag className="w-4 h-4 text-amber-300" />
@@ -1144,6 +1071,194 @@ export default function PosMostradorPage() {
                 </span>
               </button>
             </div>
+          </div>
+
+          {/* Bloque 3: Tabla ordenada de cortes con Stock Vivo de Cámara/Mostrador */}
+          <div className="lg:col-span-7 xl:col-span-8 lg:col-start-1 lg:row-start-2 bg-white rounded-2xl border border-slate-200 shadow-native overflow-hidden">
+            {productosFiltrados.length === 0 ? (
+              <div className="py-12 text-center text-xs text-slate-400">
+                No se encontraron cortes con ese filtro.
+              </div>
+            ) : (
+              <div className="erp-table-wrapper">
+                <table className="erp-table min-w-[540px]">
+                  <thead>
+                    <tr>
+                      <th scope="col">Corte / PLU</th>
+                      <th scope="col" className="text-right">
+                        Precio Mostrador
+                      </th>
+                      <th scope="col" className="text-right">
+                        Stock Vivo
+                      </th>
+                      <th scope="col" className="text-right">
+                        Acciones
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {productosFiltrados.map((p) => {
+                      const precioMos = Number(
+                        p.precio_efectivo_mostrador ?? p.precio ?? 0,
+                      );
+                      const difWeb =
+                        p.precio_mostrador !== null &&
+                        Number(p.precio_mostrador) !== Number(p.precio);
+                      const isLow =
+                        !p.sin_stock &&
+                        p.stock_minimo > 0 &&
+                        p.stock_actual <= p.stock_minimo;
+
+                      return (
+                        <tr
+                          key={p.id}
+                          onClick={() => handleTapProduct(p)}
+                          className={`cursor-pointer transition-colors hover:bg-slate-50 ${
+                            p.sin_stock
+                              ? "bg-rose-50/30"
+                              : isLow
+                                ? "bg-amber-50/25"
+                                : ""
+                          }`}
+                        >
+                          <th scope="row" className="whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-slate-900">
+                                {p.nombre_producto}
+                              </span>
+                              {p.plu && (
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px] font-bold">
+                                  PLU {p.plu}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] font-medium text-slate-400 capitalize">
+                              {p.categoria} · x {p.unidad_medida || "kg"}
+                            </div>
+                          </th>
+
+                          <td className="text-right whitespace-nowrap">
+                            <div className="font-mono font-black text-[#002244] text-xs">
+                              {formatMoney(precioMos)}
+                              <span className="text-[10px] font-sans font-medium text-slate-400">
+                                /{p.unidad_medida || "kg"}
+                              </span>
+                            </div>
+                            {difWeb && (
+                              <div className="text-[10px] font-mono text-slate-400">
+                                Web {formatMoney(p.precio)}
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="text-right whitespace-nowrap">
+                            <span
+                              className={`text-[11px] font-bold font-mono inline-flex items-center gap-1 ${
+                                p.sin_stock
+                                  ? "text-[#c53030]"
+                                  : isLow
+                                    ? "text-amber-700"
+                                    : "text-emerald-700"
+                              }`}
+                            >
+                              {isLow && <AlertTriangle className="w-3 h-3" />}
+                              <span>
+                                {p.sin_stock
+                                  ? "Agotado"
+                                  : p.stock_actual > 0 || p.modo_stock === "estricto"
+                                    ? formatWeight(p.stock_actual, p.unidad_medida)
+                                    : "Disponible"}
+                              </span>
+                            </span>
+                          </td>
+
+                          <td className="text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              aria-label={`Opciones para ${p.nombre_producto}`}
+                              title="Opciones"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const openUp = window.innerHeight - rect.bottom < 120;
+                                setRowMenu((prev) =>
+                                  prev?.product?.id === p.id
+                                    ? null
+                                    : {
+                                        product: p,
+                                        top: openUp ? rect.top - 8 : rect.bottom + 6,
+                                        right: Math.max(12, window.innerWidth - rect.right),
+                                        openUp,
+                                      },
+                                );
+                              }}
+                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 inline-flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Menú flotante de opciones por corte (3 puntos) */}
+      {rowMenu?.product && (
+        <div
+          className="fixed inset-0 z-50"
+          onClick={() => setRowMenu(null)}
+        >
+          <div
+            role="menu"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              top: rowMenu.top,
+              right: rowMenu.right,
+              transform: rowMenu.openUp ? "translateY(-100%)" : undefined,
+            }}
+            className="fixed w-56 bg-white rounded-2xl border border-slate-200 shadow-xl py-1.5 text-xs overflow-hidden"
+          >
+            <div className="px-3 py-1.5 border-b border-slate-100">
+              <div className="font-extrabold text-slate-900 truncate">
+                {rowMenu.product.nombre_producto}
+              </div>
+              <div className="text-[10px] text-slate-400">
+                Opciones del producto
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={(e) => {
+                const target = rowMenu.product;
+                setRowMenu(null);
+                handleQuickOutOfStock(e, target);
+              }}
+              className={`w-full px-3 py-2 text-left font-bold flex items-center gap-2 cursor-pointer transition-colors ${
+                rowMenu.product.sin_stock
+                  ? "text-emerald-700 hover:bg-emerald-50"
+                  : "text-[#c53030] hover:bg-rose-50"
+              }`}
+            >
+              {rowMenu.product.sin_stock ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Habilitar en mostrador y web</span>
+                </>
+              ) : (
+                <>
+                  <Ban className="w-3.5 h-3.5 shrink-0" />
+                  <span>Marcar como agotado</span>
+                </>
+              )}
+            </button>
           </div>
         </div>
       )}
