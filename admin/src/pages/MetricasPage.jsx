@@ -110,6 +110,15 @@ export default function MetricasPage() {
   }, [fetchMetricsData]);
 
   const facturacionTotal = Number(sucursalStats?.facturacion_total || 0);
+  const facturacionMostrador = Number(sucursalStats?.facturacion_mostrador || 0);
+  const facturacionUnificada = Number(
+    sucursalStats?.facturacion_unificada ?? facturacionTotal + facturacionMostrador,
+  );
+  const ticketsMostrador = Number(sucursalStats?.tickets_mostrador || 0);
+  const kgMostrador = Number(sucursalStats?.kg_mostrador || 0);
+  const cajasResumen = sucursalStats?.cajas_resumen || {};
+  const ingresosResumen = sucursalStats?.ingresos_resumen || {};
+  const sueldosResumen = sucursalStats?.sueldos_resumen || {};
   const pedidosTotal = Number(sucursalStats?.pedidos_total || 0);
   const pedidosCompletados = Number(sucursalStats?.pedidos_completados || 0);
   const ticketPromedio = Number(sucursalStats?.ticket_promedio || 0);
@@ -200,42 +209,42 @@ export default function MetricasPage() {
 
       {/* 1. KPIs Principales de Ventas y Tráfico */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        <div className="bg-white px-4 py-3.5 rounded-xl border border-slate-200/90">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-[11px] font-semibold">Facturación ({rango})</span>
-            <TrendingUp className="w-4 h-4 text-emerald-600" />
+        <div className="bg-[#002244] text-white px-4 py-3.5 rounded-xl border border-[#002244]">
+          <div className="flex items-center justify-between text-slate-300">
+            <span className="text-[11px] font-semibold">Facturación unificada ({rango})</span>
+            <TrendingUp className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="text-xl font-extrabold text-slate-900 mt-1 tabular-nums">
-            {formatMoney(facturacionTotal)}
+          <div className="text-xl font-black text-white mt-1 tabular-nums">
+            {formatMoney(facturacionUnificada)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-            Ticket promedio: {formatMoney(ticketPromedio)}
+          <div className="text-[11px] text-slate-300 mt-0.5 tabular-nums">
+            Mostrador {formatMoney(facturacionMostrador)} · Web {formatMoney(facturacionTotal)}
           </div>
         </div>
 
         <div className="bg-white px-4 py-3.5 rounded-xl border border-slate-200/90">
           <div className="flex items-center justify-between text-slate-500">
-            <span className="text-[11px] font-semibold">Kilos despachados</span>
+            <span className="text-[11px] font-semibold">Kilos despachados (Web + POS)</span>
             <Scale className="w-4 h-4 text-[#002244]" />
           </div>
           <div className="text-xl font-extrabold text-slate-900 mt-1 tabular-nums">
-            {Number(volumenKg.total || 0).toFixed(1)} kg
+            {(Number(volumenKg.total || 0) + kgMostrador).toFixed(1)} kg
           </div>
           <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-            Vac {Number(volumenKg.vacuno || 0).toFixed(1)} · Cer {Number(volumenKg.cerdo || 0).toFixed(1)} · Pol {Number(volumenKg.pollo || 0).toFixed(1)}
+            POS {kgMostrador.toFixed(1)} kg ({ticketsMostrador} tickets) · Web {Number(volumenKg.total || 0).toFixed(1)} kg
           </div>
         </div>
 
         <div className="bg-white px-4 py-3.5 rounded-xl border border-slate-200/90">
           <div className="flex items-center justify-between text-slate-500">
-            <span className="text-[11px] font-semibold">Pedidos registrados</span>
+            <span className="text-[11px] font-semibold">Pedidos web registrados</span>
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="text-xl font-extrabold text-slate-900 mt-1 tabular-nums">
             {pedidosTotal}
           </div>
           <div className="text-[11px] text-emerald-700 mt-0.5 font-semibold tabular-nums">
-            {pedidosCompletados} entregados · {Number(sucursalStats?.pedidos_pendientes || 0)} en curso
+            {pedidosCompletados} entregados · Ticket web {formatMoney(ticketPromedio)}
           </div>
         </div>
 
@@ -249,6 +258,83 @@ export default function MetricasPage() {
           </div>
           <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
             {visitantesUnicos} únicos · {pctMobile}% mobile · CTR {publicidad.ctr}
+          </div>
+        </div>
+      </div>
+
+      {/* 1b. Balance Financiero Físico: Cajas, Mercadería Ingresada y Nómina */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 space-y-1.5">
+          <div className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
+            Cajas Mostrador ({cajasResumen.cajas_abiertas || 0} abiertas)
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-600">Efectivo esperado (neto adelantos)</span>
+            <span className="font-mono font-black text-emerald-700">
+              {formatMoney(cajasResumen.efectivo_esperado || 0)}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-600">Mercado Pago</span>
+            <span className="font-mono font-bold text-slate-900">
+              {formatMoney(cajasResumen.total_mp || 0)}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-600">Débito / Crédito / Transf.</span>
+            <span className="font-mono font-bold text-slate-900">
+              {formatMoney(cajasResumen.total_bancos || 0)}
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 space-y-1.5">
+          <div className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
+            Mercadería Ingresada ({rango})
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-600">Kilos en balanza cámara</span>
+            <span className="font-mono font-black text-slate-900">
+              {Number(ingresosResumen.kg_ingresados || 0).toFixed(1)} kg
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-600">Costo total compras</span>
+            <span className="font-mono font-bold text-[#c53030]">
+              {formatMoney(ingresosResumen.costo_mercaderia || 0)}
+            </span>
+          </div>
+          <div className="flex justify-between pt-1 border-t border-slate-100">
+            <span className="text-slate-600 font-semibold">Margen bruto estimado</span>
+            <span className="font-mono font-black text-[#002244]">
+              {formatMoney(
+                facturacionUnificada - Number(ingresosResumen.costo_mercaderia || 0),
+              )}
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 space-y-1.5">
+          <div className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
+            Nómina y Adelantos Abiertos
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-600">Adelantos de dinero</span>
+            <span className="font-mono font-bold text-[#c53030]">
+              - {formatMoney(sueldosResumen.adelantos_abiertos || 0)}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-600">Consumos de carne personal</span>
+            <span className="font-mono font-bold text-amber-800">
+              - {formatMoney(sueldosResumen.carne_personal_abierta || 0)}
+            </span>
+          </div>
+          <div className="flex justify-between pt-1 border-t border-slate-100">
+            <span className="text-slate-600 font-semibold">Saldo sueldos pendiente</span>
+            <span className="font-mono font-black text-[#002244]">
+              {formatMoney(sueldosResumen.sueldos_pendientes || 0)}
+            </span>
           </div>
         </div>
       </div>

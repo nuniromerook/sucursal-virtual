@@ -2,6 +2,22 @@
 const { Server } = require("socket.io");
 
 let io = null;
+// Estado en memoria del turno del lector de código de barras compartido por sucursal
+// { [sucursalId]: { caja_activa: 1|2|null, holder_nombre: string, socket_id: string|null, updated_at: string } }
+const scannerTurnBySucursal = new Map();
+
+const getScannerState = (sucursalId) => {
+  const key = String(sucursalId || 1);
+  return (
+    scannerTurnBySucursal.get(key) || {
+      sucursal_id: Number(sucursalId) || 1,
+      caja_activa: null,
+      holder_nombre: "",
+      socket_id: null,
+      updated_at: new Date().toISOString(),
+    }
+  );
+};
 
 /**
  * Inicializa el servidor de Socket.io sobre el servidor HTTP existente de Express.
@@ -108,7 +124,77 @@ const initSocket = (httpServer) => {
       console.log(`📦 Socket ${socket.id} se unió a sala_stock`);
     });
 
+    // 5. Canal POS Mostrador: Turno del lector de código de barras compartido (Caja 1 / Caja 2)
+    socket.on("pos_scanner_status", (payload) => {
+      const sucursalId = extractRoomId(payload, "sucursal_id") || 1;
+      socket.emit("pos_scanner_state", getScannerState(sucursalId));
+    });
+
+    socket.on("pos_scanner_claim", (payload) => {
+      const sucursalId = Number(payload?.sucursal_id) || 1;
+      const numeroCaja = Number(payload?.numero_caja) || 1;
+      const holderNombre = String(payload?.holder_nombre || `Caja ${numeroCaja}`).slice(0, 80);
+      const nextState = {
+        sucursal_id: sucursalId,
+        caja_activa: numeroCaja,
+        holder_nombre: holderNombre,
+        socket_id: socket.id,
+        updated_at: new Date().toISOString(),
+      };
+      scannerTurnBySucursal.set(String(sucursalId), nextState);
+      io.to(`sala_sucursal_${sucursalId}`).emit("pos_scanner_state", nextState);
+    });
+
+    socket.on("pos_scanner_release", (payload) => {
+      const sucursalId = Number(payload?.sucursal_id) || 1;
+      const current = getScannerState(sucursalId);
+      if (
+        !payload?.numero_caja ||
+        Number(current.caja_activa) === Number(payload.numero_caja) ||
+        current.socket_id === socket.id
+      ) {
+        const nextState = {
+          sucursal_id: sucursalId,
+          caja_activa: null,
+          holder_nombre: "",
+          socket_id: null,
+          updated_at: new Date().toISOString(),
+        };
+        scannerTurnBySucursal.set(String(sucursalId), nextState);
+        io.to(`sala_sucursal_${sucursalId}`).emit("pos_scanner_state", nextState);
+      }
+    });
+
+    socket.on("pos_barcode_broadcast", (payload) => {
+      const sucursalId = Number(payload?.sucursal_id) || 1;
+      const barcode = String(payload?.barcode || "").trim().slice(0, 64);
+      if (!barcode) return;
+      const state = getScannerState(sucursalId);
+      const targetCaja = Number(payload?.target_caja) || state.caja_activa || 1;
+      io.to(`sala_sucursal_${sucursalId}`).emit("pos_barcode_scan", {
+        sucursal_id: sucursalId,
+        barcode,
+        target_caja: targetCaja,
+        from_socket: socket.id,
+        timestamp: new Date().toISOString(),
+      });
+    });
+
     socket.on("disconnect", (reason) => {
+      // Liberar automáticamente el lector si la terminal que tenía el turno se desconecta
+      for (const [sucKey, st] of scannerTurnBySucursal.entries()) {
+        if (st.socket_id === socket.id) {
+          const released = {
+            sucursal_id: Number(sucKey) || 1,
+            caja_activa: null,
+            holder_nombre: "",
+            socket_id: null,
+            updated_at: new Date().toISOString(),
+          };
+          scannerTurnBySucursal.set(sucKey, released);
+          io.to(`sala_sucursal_${sucKey}`).emit("pos_scanner_state", released);
+        }
+      }
       console.log(`🔌 [Socket.io] Desconectado ${socket.id}: ${reason}`);
     });
   });
@@ -232,6 +318,11 @@ const emitirNotificacion = (notificacion) => {
   }
 };
 
+const emitirEventoPOS = (sucursalId, eventName, data) => {
+  if (!io) return;
+  io.to(`sala_sucursal_${sucursalId || 1}`).emit(eventName, data);
+};
+
 module.exports = {
   initSocket,
   getIO,
@@ -241,4 +332,5 @@ module.exports = {
   emitirCambioCatalogo,
   emitirCambioContenido,
   emitirNotificacion,
+  emitirEventoPOS,
 };

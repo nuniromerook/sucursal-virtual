@@ -132,6 +132,8 @@ export function AuthProvider({ children }) {
   const userRol = String(user?.rol || "").toLowerCase();
   const isManager = MANAGER_ROLES.includes(userRol);
   const isCortador = userRol === "cortador";
+  const isCajero = userRol === "cajero";
+  const canUsePos = isManager || isCajero;
 
   const value = {
     user,
@@ -144,6 +146,8 @@ export function AuthProvider({ children }) {
     isAuthenticated: Boolean(token),
     isManager,
     isCortador,
+    isCajero,
+    canUsePos,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

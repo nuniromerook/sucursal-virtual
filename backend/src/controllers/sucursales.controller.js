@@ -7,7 +7,7 @@ const { MANAGER_ROLES } = require("../utils/auth");
 const getAllSucursales = async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, nombre, ciudad, slug, activa, horario_atencion, direccion, telefono, latitud, longitud, horarios_apertura FROM sucursales ORDER BY nombre`,
+      `SELECT id, nombre, ciudad, slug, activa, horario_atencion, direccion, telefono, latitud, longitud, horarios_apertura, config_balanza FROM sucursales ORDER BY nombre`,
     );
 
     res.json(result.rows);
@@ -89,6 +89,7 @@ const updateSucursal = async (req, res) => {
     telefono,
     horario_atencion,
     horarios_apertura,
+    config_balanza,
     activa,
     latitud,
     longitud,
@@ -101,6 +102,12 @@ const updateSucursal = async (req, res) => {
           ? horarios_apertura
           : JSON.stringify(horarios_apertura)
         : null;
+    const balanzaPayload =
+      config_balanza !== undefined
+        ? typeof config_balanza === "string"
+          ? config_balanza
+          : JSON.stringify(config_balanza)
+        : null;
 
     const result = await pool.query(
       `UPDATE sucursales
@@ -112,8 +119,9 @@ const updateSucursal = async (req, res) => {
            horarios_apertura = COALESCE($6::jsonb, horarios_apertura),
            activa = COALESCE($7, activa),
            latitud = COALESCE($8, latitud),
-           longitud = COALESCE($9, longitud)
-       WHERE id::text = $10 OR slug = $10
+           longitud = COALESCE($9, longitud),
+           config_balanza = COALESCE($10::jsonb, config_balanza)
+       WHERE id::text = $11 OR slug = $11
        RETURNING *`,
       [
         nombre !== undefined ? nombre.trim() : null,
@@ -125,6 +133,7 @@ const updateSucursal = async (req, res) => {
         activa !== undefined ? Boolean(activa) : null,
         latitud !== undefined && latitud !== "" ? Number(latitud) : null,
         longitud !== undefined && longitud !== "" ? Number(longitud) : null,
+        balanzaPayload,
         id,
       ],
     );
@@ -238,10 +247,89 @@ const getMetricasSucursal = async (req, res) => {
       [sucursalId]
     );
 
+    // 6. Cierre unificado con POS Mostrador, Cajas, Ingresos y Nómina abierta
+    const timeFilterPos = timeFilter.replace(/p\.creado_en/g, "v.creado_en");
+    const timeFilterIng = timeFilter.replace(/p\.creado_en/g, "creado_en");
+    const timeFilterCaja = timeFilter.replace(/p\.creado_en/g, "abierta_en");
+
+    const [posRes, posKgRes, cajasRes, ingresosRes, sueldosRes] = await Promise.all([
+      pool.query(
+        `SELECT
+           COALESCE(SUM(v.total), 0)::numeric AS facturacion_mostrador,
+           COUNT(v.id)::int AS tickets_mostrador,
+           COALESCE(AVG(v.total), 0)::numeric AS ticket_promedio_mostrador
+         FROM ventas_mostrador v
+         WHERE v.sucursal_id = $1 AND ${timeFilterPos} AND v.estado = 'completada'`,
+        [sucursalId],
+      ),
+      pool.query(
+        `SELECT COALESCE(SUM(vi.cantidad_kg), 0)::numeric AS kg_mostrador
+         FROM ventas_mostrador_items vi
+         JOIN ventas_mostrador v ON v.id = vi.venta_id
+         WHERE v.sucursal_id = $1 AND ${timeFilterPos} AND v.estado = 'completada'`,
+        [sucursalId],
+      ),
+      pool.query(
+        `SELECT
+           COUNT(id)::int AS total_turnos,
+           COUNT(CASE WHEN estado = 'abierta' THEN 1 END)::int AS cajas_abiertas,
+           COALESCE(SUM(total_efectivo_esperado), 0)::numeric AS efectivo_esperado,
+           COALESCE(SUM(total_mp), 0)::numeric AS total_mp,
+           COALESCE(SUM(total_debito + total_credito + total_transferencia), 0)::numeric AS total_bancos,
+           COALESCE(SUM(COALESCE(diferencia, 0)), 0)::numeric AS diferencia_arqueo
+         FROM caja_sesiones
+         WHERE sucursal_id = $1 AND ${timeFilterCaja}`,
+        [sucursalId],
+      ),
+      pool.query(
+        `SELECT
+           COALESCE(SUM(kg_balanza), 0)::numeric AS kg_ingresados,
+           COALESCE(SUM(kg_balanza * costo_kg), 0)::numeric AS costo_mercaderia
+         FROM ingresos_mercaderia
+         WHERE sucursal_id = $1 AND ${timeFilterIng}`,
+        [sucursalId],
+      ),
+      pool.query(
+        `SELECT
+           COALESCE(SUM(total_adelantos), 0)::numeric AS adelantos_abiertos,
+           COALESCE(SUM(total_descuentos_carne), 0)::numeric AS carne_personal_abierta,
+           COALESCE(SUM(saldo_neto), 0)::numeric AS sueldos_pendientes
+         FROM empleado_periodos_sueldo
+         WHERE sucursal_id = $1 AND estado = 'abierto'`,
+        [sucursalId],
+      ),
+    ]);
+
+    const posData = posRes.rows[0] || {};
+    const factMostrador = Number(posData.facturacion_mostrador || 0);
+    const factWeb = Number(resumen.facturacion_total || 0);
+
     res.json({
       sucursal: sucRes.rows[0],
       rango,
-      facturacion_total: Number(resumen.facturacion_total),
+      facturacion_total: factWeb,
+      facturacion_mostrador: factMostrador,
+      facturacion_unificada: factWeb + factMostrador,
+      tickets_mostrador: Number(posData.tickets_mostrador || 0),
+      ticket_promedio_mostrador: Math.round(Number(posData.ticket_promedio_mostrador || 0)),
+      kg_mostrador: Number(posKgRes.rows[0]?.kg_mostrador || 0),
+      cajas_resumen: {
+        total_turnos: Number(cajasRes.rows[0]?.total_turnos || 0),
+        cajas_abiertas: Number(cajasRes.rows[0]?.cajas_abiertas || 0),
+        efectivo_esperado: Number(cajasRes.rows[0]?.efectivo_esperado || 0),
+        total_mp: Number(cajasRes.rows[0]?.total_mp || 0),
+        total_bancos: Number(cajasRes.rows[0]?.total_bancos || 0),
+        diferencia_arqueo: Number(cajasRes.rows[0]?.diferencia_arqueo || 0),
+      },
+      ingresos_resumen: {
+        kg_ingresados: Number(ingresosRes.rows[0]?.kg_ingresados || 0),
+        costo_mercaderia: Number(ingresosRes.rows[0]?.costo_mercaderia || 0),
+      },
+      sueldos_resumen: {
+        adelantos_abiertos: Number(sueldosRes.rows[0]?.adelantos_abiertos || 0),
+        carne_personal_abierta: Number(sueldosRes.rows[0]?.carne_personal_abierta || 0),
+        sueldos_pendientes: Number(sueldosRes.rows[0]?.sueldos_pendientes || 0),
+      },
       pedidos_total: Number(resumen.pedidos_total),
       pedidos_completados: Number(resumen.pedidos_completados),
       pedidos_pendientes: Number(resumen.pedidos_pendientes),

@@ -31,6 +31,12 @@ function getInitialFormData(product) {
       precio: product.precio != null ? String(product.precio) : "",
       precio_anterior:
         product.precio_anterior != null ? String(product.precio_anterior) : "0",
+      precio_mostrador:
+        product.precio_mostrador != null ? String(product.precio_mostrador) : "",
+      plu: product.plu || "",
+      modo_stock: product.modo_stock || "desposte",
+      stock_minimo:
+        product.stock_minimo != null ? String(product.stock_minimo) : "0",
       badge: product.badge || "",
       rinde_personas: product.rinde_personas || "",
       metodos_coccion: Array.isArray(product.metodos_coccion)
@@ -63,6 +69,10 @@ function getInitialFormData(product) {
     descripcion: "",
     precio: "",
     precio_anterior: "0",
+    precio_mostrador: "",
+    plu: "",
+    modo_stock: "desposte",
+    stock_minimo: "0",
     badge: "",
     rinde_personas: "2 a 3 personas x kg",
     metodos_coccion: ["Parrilla", "Horno"],
@@ -433,7 +443,7 @@ function ProductDrawerContent({ product, onClose, onSave, isSaving }) {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
-                  Precio Actual ($) *
+                  Precio Sucursal Virtual ($) *
                 </label>
                 <input
                   type="number"
@@ -443,6 +453,20 @@ function ProductDrawerContent({ product, onClose, onSave, isSaving }) {
                   required
                   placeholder="12900"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#002244] font-black text-slate-900 text-sm font-num outline-none transition-colors"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  Precio Mostrador POS ($)
+                </label>
+                <input
+                  type="number"
+                  name="precio_mostrador"
+                  value={formData.precio_mostrador}
+                  onChange={handleChange}
+                  placeholder="Vacío = mismo que web"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#002244] font-bold text-slate-900 text-sm font-num outline-none transition-colors"
                 />
               </div>
 
@@ -459,7 +483,59 @@ function ProductDrawerContent({ product, onClose, onSave, isSaving }) {
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#002244] outline-none font-medium text-slate-500 font-num transition-colors"
                 />
               </div>
+            </div>
 
+            {/* Balanza EAN-13 y Control de Stock Híbrido */}
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  PLU Balanza (EAN-13)
+                </label>
+                <input
+                  type="text"
+                  name="plu"
+                  value={formData.plu}
+                  onChange={handleChange}
+                  placeholder="ej: 00014"
+                  className="w-full px-2.5 py-2 rounded-xl bg-white border border-slate-200 font-mono font-bold text-slate-900 outline-none focus:border-[#002244]"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Modo de Stock Híbrido
+                </label>
+                <select
+                  name="modo_stock"
+                  value={formData.modo_stock}
+                  onChange={handleChange}
+                  className="w-full px-2.5 py-2 rounded-xl bg-white border border-slate-200 font-bold text-slate-900 outline-none focus:border-[#002244]"
+                >
+                  <option value="desposte">
+                    Desposte / Media Res (cámara + disponibilidad rápida)
+                  </option>
+                  <option value="estricto">
+                    Stock Estricto (cajas, pollo, cerdo, elaborados, almacén)
+                  </option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Alerta mínimo ({formData.unidad_medida})
+                </label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  name="stock_minimo"
+                  value={formData.stock_minimo}
+                  onChange={handleChange}
+                  placeholder="5"
+                  className="w-full px-2.5 py-2 rounded-xl bg-white border border-slate-200 font-mono font-bold text-slate-900 outline-none focus:border-[#002244]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
                   Badge de Cabecera
@@ -469,7 +545,7 @@ function ProductDrawerContent({ product, onClose, onSave, isSaving }) {
                   name="badge"
                   value={formData.badge}
                   onChange={handleChange}
-                  placeholder="ej: 🔥 Parrilla Tradición"
+                  placeholder="ej: Parrilla Tradición"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#002244] outline-none font-medium text-slate-900 transition-colors"
                 />
               </div>

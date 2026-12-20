@@ -1,9 +1,10 @@
 // admin/src/pages/AjustesSucursalPage.jsx
 import { useState, useEffect, useCallback } from "react";
-import { Store, Clock, Save, RefreshCw } from "lucide-react";
+import { Store, Clock, Save, RefreshCw, ScanBarcode } from "lucide-react";
 import { VITE_API_URL } from "../config/api";
 import { useAdmin } from "../context/AdminContext";
 import { useAuth } from "../context/AuthContext";
+import { DEFAULT_CONFIG_BALANZA } from "../utils/barcodeEan13";
 
 const DAYS = [
   { key: "lunes", label: "Lunes" },
@@ -41,6 +42,7 @@ export default function AjustesSucursalPage() {
       "Lunes a Sábados de 07:00 a 15:00hs y Domingos de 08:00 a 13:00hs",
     activa: true,
     horarios_apertura: DEFAULT_HORARIOS,
+    config_balanza: DEFAULT_CONFIG_BALANZA,
   });
 
   const fetchSucursalData = useCallback(async () => {
@@ -64,6 +66,12 @@ export default function AjustesSucursalPage() {
         ...DEFAULT_HORARIOS,
         ...(suc.horarios_apertura && typeof suc.horarios_apertura === "object"
           ? suc.horarios_apertura
+          : {}),
+      },
+      config_balanza: {
+        ...DEFAULT_CONFIG_BALANZA,
+        ...(suc.config_balanza && typeof suc.config_balanza === "object"
+          ? suc.config_balanza
           : {}),
       },
     });
@@ -238,6 +246,103 @@ export default function AjustesSucursalPage() {
               className="size-4 rounded"
             />
           </label>
+
+          {/* Configuración de Balanza Etiquetadora EAN-13 */}
+          <div className="pt-2 border-t border-slate-100 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <ScanBarcode className="w-4 h-4 text-[#002244]" />
+              <h3 className="font-black text-slate-900 text-xs">
+                Formato Etiqueta Balanza EAN-13 (Systel / Kretz)
+              </h3>
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Define cómo el POS de mostrador interpreta los 13 dígitos de las bolsas etiquetadas.
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div>
+                <label className="block font-bold text-slate-600 mb-1 text-[11px]">
+                  Prefijo Peso
+                </label>
+                <input
+                  type="text"
+                  maxLength={2}
+                  value={form.config_balanza?.prefijo_peso || "20"}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      config_balanza: {
+                        ...prev.config_balanza,
+                        prefijo_peso: e.target.value.replace(/\D/g, ""),
+                      },
+                    }))
+                  }
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 font-mono font-bold outline-none focus:bg-white focus:border-[#002244]"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-600 mb-1 text-[11px]">
+                  Prefijo Importe
+                </label>
+                <input
+                  type="text"
+                  maxLength={2}
+                  value={form.config_balanza?.prefijo_importe || "21"}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      config_balanza: {
+                        ...prev.config_balanza,
+                        prefijo_importe: e.target.value.replace(/\D/g, ""),
+                      },
+                    }))
+                  }
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 font-mono font-bold outline-none focus:bg-white focus:border-[#002244]"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-600 mb-1 text-[11px]">
+                  Dígitos PLU
+                </label>
+                <input
+                  type="number"
+                  min={4}
+                  max={6}
+                  value={form.config_balanza?.digitos_plu ?? 5}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      config_balanza: {
+                        ...prev.config_balanza,
+                        digitos_plu: Number(e.target.value) || 5,
+                      },
+                    }))
+                  }
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 font-mono font-bold outline-none focus:bg-white focus:border-[#002244]"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-600 mb-1 text-[11px]">
+                  Dígitos Valor
+                </label>
+                <input
+                  type="number"
+                  min={4}
+                  max={6}
+                  value={form.config_balanza?.digitos_valor ?? 5}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      config_balanza: {
+                        ...prev.config_balanza,
+                        digitos_valor: Number(e.target.value) || 5,
+                      },
+                    }))
+                  }
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 font-mono font-bold outline-none focus:bg-white focus:border-[#002244]"
+                />
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* Grilla semanal de Horarios */}

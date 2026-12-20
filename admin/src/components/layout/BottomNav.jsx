@@ -14,6 +14,9 @@ import {
   Store,
   MoreHorizontal,
   X,
+  ScanBarcode,
+  Boxes,
+  Wallet,
 } from "lucide-react";
 import { useAdmin } from "../../context/AdminContext";
 import { useAuth } from "../../context/AuthContext";
@@ -21,40 +24,52 @@ import { useTabNavigation } from "../../context/TabNavigationContext";
 
 export default function BottomNav() {
   const { pedidosPendientesCount } = useAdmin();
-  const { isManager } = useAuth();
+  const { isManager, isCajero } = useAuth();
   const { activeTab, switchTab } = useTabNavigation();
   const [moreOpen, setMoreOpen] = useState(false);
 
   const primaryItems = isManager
     ? [
+        { id: "pos", label: "POS Caja", icon: ScanBarcode },
         {
           id: "pedidos",
           label: "KDS",
           icon: ClipboardList,
           badge: pedidosPendientesCount > 0 ? pedidosPendientesCount : null,
         },
-        { id: "catalogo", label: "Catálogo", icon: Layers },
-        { id: "ingresos", label: "Ingresos", icon: ArrowDownToLine },
+        { id: "stock", label: "Stock", icon: Boxes },
         { id: "metricas", label: "Cierre", icon: BarChart3 },
       ]
-    : [
-        {
-          id: "pedidos",
-          label: "Mesa KDS",
-          icon: ClipboardList,
-          badge: pedidosPendientesCount > 0 ? pedidosPendientesCount : null,
-        },
-        { id: "catalogo", label: "Stock & Catálogo", icon: Layers },
-      ];
+    : isCajero
+      ? [
+          { id: "pos", label: "POS Caja", icon: ScanBarcode },
+          { id: "stock", label: "Stock", icon: Boxes },
+          { id: "catalogo", label: "Precios", icon: Layers },
+          { id: "mi_sueldo", label: "Mi Sueldo", icon: Wallet },
+        ]
+      : [
+          {
+            id: "pedidos",
+            label: "Mesa KDS",
+            icon: ClipboardList,
+            badge: pedidosPendientesCount > 0 ? pedidosPendientesCount : null,
+          },
+          { id: "stock", label: "Stock", icon: Boxes },
+          { id: "catalogo", label: "Catálogo", icon: Layers },
+          { id: "mi_sueldo", label: "Mi Sueldo", icon: Wallet },
+        ];
 
   const extraItems = [
+    { id: "catalogo", label: "Catálogo & Precios", icon: Layers },
+    { id: "ingresos", label: "Ingreso de Carne", icon: ArrowDownToLine },
+    { id: "equipo", label: "Equipo & Sueldos", icon: UserCog },
+    { id: "mi_sueldo", label: "Mi Sueldo", icon: Wallet },
     { id: "combos", label: "Combos & Promos", icon: Tag },
     { id: "banners", label: "Banners Portada", icon: ImageIcon },
     { id: "contenido", label: "Contenido / Inicio", icon: LayoutTemplate },
     { id: "clientes", label: "Clientes & Club", icon: Users },
     { id: "notificaciones", label: "Difusión Push", icon: BellRing },
-    { id: "equipo", label: "Equipo & Roles", icon: UserCog },
-    { id: "ajustes", label: "Sucursal & Horarios", icon: Store },
+    { id: "ajustes", label: "Sucursal & Balanzas", icon: Store },
   ];
 
   const isExtraActive = extraItems.some((item) => item.id === activeTab);

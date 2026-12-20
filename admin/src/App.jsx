@@ -17,6 +17,9 @@ import Toast from "./components/ui/Toast";
 
 import CatalogoPage from "./pages/CatalogoPage";
 import KdsPage from "./pages/KdsPage";
+import PosMostradorPage from "./pages/PosMostradorPage";
+import StockCamaraPage from "./pages/StockCamaraPage";
+import MiSueldoPage from "./pages/MiSueldoPage";
 import IngresosPage from "./pages/IngresosPage";
 import CombosPage from "./pages/CombosPage";
 import BannersPage from "./pages/BannersPage";
@@ -29,7 +32,7 @@ import AjustesSucursalPage from "./pages/AjustesSucursalPage";
 import LoginPage from "./pages/LoginPage";
 
 function AppContent() {
-  const { isAuthenticated, isLoading, isManager } = useAuth();
+  const { isAuthenticated, isLoading, isManager, isCajero, canUsePos } = useAuth();
   const { activeTab } = useTabNavigation();
   const [totalCortes, setTotalCortes] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -62,9 +65,15 @@ function AppContent() {
     return <LoginPage />;
   }
 
+  const allowedForRole = isManager
+    ? null
+    : isCajero
+      ? ["pos", "stock", "catalogo", "mi_sueldo"]
+      : ["pedidos", "stock", "catalogo", "mi_sueldo"];
+
   const effectiveTab =
-    !isManager && activeTab !== "pedidos" && activeTab !== "catalogo"
-      ? "pedidos"
+    allowedForRole && !allowedForRole.includes(activeTab)
+      ? allowedForRole[0]
       : activeTab;
 
   return (
@@ -82,12 +91,28 @@ function AppContent() {
         />
 
         <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto pb-24 lg:pb-8">
-          <div style={{ display: effectiveTab === "pedidos" ? "block" : "none" }}>
-            <KdsPage />
+          {canUsePos && (
+            <div style={{ display: effectiveTab === "pos" ? "block" : "none" }}>
+              <PosMostradorPage />
+            </div>
+          )}
+
+          {!isCajero && (
+            <div style={{ display: effectiveTab === "pedidos" ? "block" : "none" }}>
+              <KdsPage />
+            </div>
+          )}
+
+          <div style={{ display: effectiveTab === "stock" ? "block" : "none" }}>
+            <StockCamaraPage />
           </div>
 
           <div style={{ display: effectiveTab === "catalogo" ? "block" : "none" }}>
             <CatalogoPage onProductsLoaded={(cnt) => setTotalCortes(cnt)} />
+          </div>
+
+          <div style={{ display: effectiveTab === "mi_sueldo" ? "block" : "none" }}>
+            <MiSueldoPage />
           </div>
 
           {isManager && (

@@ -1,6 +1,6 @@
 // admin/src/pages/CatalogoPage.jsx
 import { useState, useEffect } from "react";
-import { Plus, Search, RefreshCw, AlertTriangle } from "lucide-react";
+import { Plus, Search, RefreshCw, AlertTriangle, Download } from "lucide-react";
 import { VITE_API_URL } from "../config/api";
 import { useAdmin } from "../context/AdminContext";
 import { useAuth } from "../context/AuthContext";
@@ -170,6 +170,14 @@ export default function CatalogoPage({ onProductsLoaded }) {
         descripcion: formData.descripcion.trim(),
         precio: Number(formData.precio),
         precio_anterior: Number(formData.precio_anterior) || 0,
+        precio_mostrador:
+          formData.precio_mostrador !== "" && formData.precio_mostrador !== null
+            ? Number(formData.precio_mostrador)
+            : null,
+        plu: formData.plu?.trim() || null,
+        modo_stock: formData.modo_stock || "desposte",
+        stock_minimo:
+          formData.stock_minimo !== "" ? Number(formData.stock_minimo) : 0,
         badge: formData.badge?.trim() || null,
         rinde_personas: formData.rinde_personas?.trim() || null,
         opciones_corte: formData.opciones_corte || [],
@@ -336,6 +344,47 @@ export default function CatalogoPage({ onProductsLoaded }) {
   const sinStock = products.filter((p) => p.sin_stock).length;
   const activos = products.filter((p) => p.activo !== false).length;
 
+  const handleExportPLUBalanza = () => {
+    const withPlu = products.filter((p) => p.activo !== false);
+    if (withPlu.length === 0) {
+      showToast("No hay productos para exportar.", "error");
+      return;
+    }
+    const headers = [
+      "PLU",
+      "NombreProducto",
+      "PrecioMostrador",
+      "PrecioWeb",
+      "TipoVenta",
+      "ModoStock",
+    ];
+    const lines = [headers.join(";")].concat(
+      withPlu.map((p) => {
+        const plu = p.plu || String(p.id).padStart(4, "0");
+        const precioMos = Number(p.precio_mostrador ?? p.precio ?? 0);
+        const tipo = p.unidad_medida === "u" ? "UNIDAD" : "PESABLE";
+        return [
+          plu,
+          `"${String(p.nombre_producto || "").replace(/"/g, '""')}"`,
+          precioMos,
+          Number(p.precio || 0),
+          tipo,
+          p.modo_stock || "desposte",
+        ].join(";");
+      }),
+    );
+    const blob = new Blob(["\uFEFF" + lines.join("\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `plu-balanza-valette-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("CSV de códigos PLU y precios mostrador exportado.");
+  };
+
   return (
     <div className="space-y-4">
       {/* Barra de Título y Acción Principal */}
@@ -386,6 +435,16 @@ export default function CatalogoPage({ onProductsLoaded }) {
               </button>
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={handleExportPLUBalanza}
+            className="inline-flex items-center gap-1.5 px-3 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+            title="Exportar PLUs y precios mostrador para software de balanza (iTegra / Qendra)"
+          >
+            <Download className="w-3.5 h-3.5 text-[#002244]" />
+            <span className="hidden sm:inline">PLU Balanza</span>
+          </button>
 
           <button
             type="button"

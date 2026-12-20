@@ -24,14 +24,32 @@ const getEmpleadosBySucursal = async (req, res) => {
     const result = await pool.query(
       `SELECT 
          e.id, e.nombre, e.apodo, e.rol, e.email, e.sucursal_id, e.telefono, e.activo, e.creado_en,
+         COALESCE(e.sueldo_base, 0)::numeric AS sueldo_base,
+         COALESCE(e.frecuencia_pago, 'mensual') AS frecuencia_pago,
+         COALESCE(e.dia_cierre_habitual, 1)::int AS dia_cierre_habitual,
          COALESCE(
            (
              SELECT COUNT(p.id) 
              FROM pedidos p 
              WHERE p.cortador_id = e.id AND p.creado_en >= CURRENT_DATE AND p.estado_local != 'cancelado'
            ), 0
-         )::int AS pedidos_hoy
+         )::int AS pedidos_hoy,
+         op.id AS periodo_abierto_id,
+         op.titulo_periodo AS periodo_abierto_titulo,
+         COALESCE(op.sueldo_base_congelado, e.sueldo_base, 0)::numeric AS periodo_sueldo_base,
+         COALESCE(op.total_adelantos, 0)::numeric AS periodo_total_adelantos,
+         COALESCE(op.total_descuentos_carne, 0)::numeric AS periodo_total_carne,
+         COALESCE(op.total_bonos, 0)::numeric AS periodo_total_bonos,
+         COALESCE(op.saldo_neto, e.sueldo_base, 0)::numeric AS periodo_saldo_neto
        FROM empleados e
+       LEFT JOIN LATERAL (
+         SELECT id, titulo_periodo, sueldo_base_congelado, total_adelantos,
+                total_descuentos_carne, total_bonos, saldo_neto
+         FROM empleado_periodos_sueldo
+         WHERE empleado_id = e.id AND estado = 'abierto'
+         ORDER BY creado_en DESC, id DESC
+         LIMIT 1
+       ) op ON true
        WHERE e.sucursal_id = $1
        ORDER BY e.rol, e.nombre`,
       [sucursalId]
@@ -50,7 +68,18 @@ const getEmpleadosBySucursal = async (req, res) => {
  */
 const createEmpleado = async (req, res) => {
   const { id } = req.params;
-  const { nombre, apodo, rol, email, password, telefono, activo = true } = req.body;
+  const {
+    nombre,
+    apodo,
+    rol,
+    email,
+    password,
+    telefono,
+    activo = true,
+    sueldo_base = 0,
+    frecuencia_pago = "mensual",
+    dia_cierre_habitual = 1,
+  } = req.body;
 
   if (!nombre || !rol) {
     return res.status(400).json({ error: "Nombre y rol son requeridos." });
@@ -63,6 +92,14 @@ const createEmpleado = async (req, res) => {
       error: `Rol inválido. Roles permitidos: ${STAFF_ROLES.join(", ")}.`,
     });
   }
+
+  const validFreq = ["mensual", "quincenal", "semanal"].includes(
+    String(frecuencia_pago).toLowerCase()
+  )
+    ? String(frecuencia_pago).toLowerCase()
+    : "mensual";
+  const parsedSueldo = Math.max(0, Number(sueldo_base) || 0);
+  const parsedDia = Math.min(31, Math.max(1, parseInt(dia_cierre_habitual, 10) || 1));
 
   try {
     const sucRes = await pool.query(
@@ -79,9 +116,13 @@ const createEmpleado = async (req, res) => {
     const passHash = password ? hashPassword(password) : null;
 
     const result = await pool.query(
-      `INSERT INTO empleados (nombre, apodo, rol, email, password, sucursal_id, telefono, activo)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING id, nombre, apodo, rol, email, sucursal_id, telefono, activo, creado_en`,
+      `INSERT INTO empleados (
+         nombre, apodo, rol, email, password, sucursal_id, telefono, activo,
+         sueldo_base, frecuencia_pago, dia_cierre_habitual
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       RETURNING id, nombre, apodo, rol, email, sucursal_id, telefono, activo,
+                 sueldo_base, frecuencia_pago, dia_cierre_habitual, creado_en`,
       [
         nombre.trim(),
         apodo ? apodo.trim() : null,
@@ -91,6 +132,9 @@ const createEmpleado = async (req, res) => {
         sucursalId,
         telefono || null,
         activo,
+        parsedSueldo,
+        validFreq,
+        parsedDia,
       ]
     );
 
@@ -103,11 +147,22 @@ const createEmpleado = async (req, res) => {
 
 /**
  * PUT /empleados/:id
- * Modifica datos de un empleado (incluyendo rol y contraseña asignada por el admin)
+ * Modifica datos de un empleado (incluyendo rol, sueldo y contraseña asignada por el admin)
  */
 const updateEmpleado = async (req, res) => {
   const { id } = req.params;
-  const { nombre, apodo, rol, email, password, telefono, activo } = req.body;
+  const {
+    nombre,
+    apodo,
+    rol,
+    email,
+    password,
+    telefono,
+    activo,
+    sueldo_base,
+    frecuencia_pago,
+    dia_cierre_habitual,
+  } = req.body;
 
   try {
     const { hashPassword, STAFF_ROLES } = require("../utils/auth");
@@ -120,12 +175,24 @@ const updateEmpleado = async (req, res) => {
         });
       }
     }
-    let values = [nombre, apodo, normalizedRol, email ? email.trim().toLowerCase() : null, telefono, activo, id];
+
+    const parsedSueldo =
+      sueldo_base !== undefined && sueldo_base !== null && sueldo_base !== ""
+        ? Math.max(0, Number(sueldo_base) || 0)
+        : null;
+    const parsedFreq =
+      frecuencia_pago !== undefined &&
+      ["mensual", "quincenal", "semanal"].includes(String(frecuencia_pago).toLowerCase())
+        ? String(frecuencia_pago).toLowerCase()
+        : null;
+    const parsedDia =
+      dia_cierre_habitual !== undefined && dia_cierre_habitual !== null
+        ? Math.min(31, Math.max(1, parseInt(dia_cierre_habitual, 10) || 1))
+        : null;
 
     if (password && password.trim().length > 0) {
       const passHash = hashPassword(password.trim());
-      values = [nombre, apodo, normalizedRol, email ? email.trim().toLowerCase() : null, passHash, telefono, activo, id];
-      
+
       const result = await pool.query(
         `UPDATE empleados
          SET nombre = COALESCE($1, nombre),
@@ -134,10 +201,26 @@ const updateEmpleado = async (req, res) => {
              email = COALESCE($4, email),
              password = $5,
              telefono = COALESCE($6, telefono),
-             activo = COALESCE($7, activo)
-         WHERE id = $8
-         RETURNING id, nombre, apodo, rol, email, sucursal_id, telefono, activo, creado_en`,
-        values
+             activo = COALESCE($7, activo),
+             sueldo_base = COALESCE($8, sueldo_base),
+             frecuencia_pago = COALESCE($9, frecuencia_pago),
+             dia_cierre_habitual = COALESCE($10, dia_cierre_habitual)
+         WHERE id = $11
+         RETURNING id, nombre, apodo, rol, email, sucursal_id, telefono, activo,
+                   sueldo_base, frecuencia_pago, dia_cierre_habitual, creado_en`,
+        [
+          nombre,
+          apodo,
+          normalizedRol,
+          email ? email.trim().toLowerCase() : null,
+          passHash,
+          telefono,
+          activo,
+          parsedSueldo,
+          parsedFreq,
+          parsedDia,
+          id,
+        ]
       );
 
       if (result.rows.length === 0) {
@@ -153,10 +236,25 @@ const updateEmpleado = async (req, res) => {
            rol = COALESCE($3, rol),
            email = COALESCE($4, email),
            telefono = COALESCE($5, telefono),
-           activo = COALESCE($6, activo)
-       WHERE id = $7
-       RETURNING id, nombre, apodo, rol, email, sucursal_id, telefono, activo, creado_en`,
-      [nombre, apodo, normalizedRol, email ? email.trim().toLowerCase() : null, telefono, activo, id]
+           activo = COALESCE($6, activo),
+           sueldo_base = COALESCE($7, sueldo_base),
+           frecuencia_pago = COALESCE($8, frecuencia_pago),
+           dia_cierre_habitual = COALESCE($9, dia_cierre_habitual)
+       WHERE id = $10
+       RETURNING id, nombre, apodo, rol, email, sucursal_id, telefono, activo,
+                 sueldo_base, frecuencia_pago, dia_cierre_habitual, creado_en`,
+      [
+        nombre,
+        apodo,
+        normalizedRol,
+        email ? email.trim().toLowerCase() : null,
+        telefono,
+        activo,
+        parsedSueldo,
+        parsedFreq,
+        parsedDia,
+        id,
+      ]
     );
 
     if (result.rows.length === 0) {
@@ -253,6 +351,8 @@ const loginEmpleado = async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT e.id, e.nombre, e.apodo, e.rol, e.email, e.password, e.sucursal_id, e.telefono, e.activo,
+              COALESCE(e.sueldo_base, 0)::numeric AS sueldo_base,
+              COALESCE(e.frecuencia_pago, 'mensual') AS frecuencia_pago,
               s.nombre AS sucursal_nombre, s.slug AS sucursal_slug
        FROM empleados e
        LEFT JOIN sucursales s ON s.id = e.sucursal_id
@@ -324,6 +424,8 @@ const getMeEmpleado = async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT e.id, e.nombre, e.apodo, e.rol, e.email, e.sucursal_id, e.telefono, e.activo,
+              COALESCE(e.sueldo_base, 0)::numeric AS sueldo_base,
+              COALESCE(e.frecuencia_pago, 'mensual') AS frecuencia_pago,
               s.nombre AS sucursal_nombre, s.slug AS sucursal_slug
        FROM empleados e
        LEFT JOIN sucursales s ON s.id = e.sucursal_id

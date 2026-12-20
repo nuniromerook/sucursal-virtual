@@ -20,6 +20,10 @@ const notificacionesRoutes = require("./routes/notificaciones.routes");
 const seoRoutes = require("./routes/seo.routes");
 const configuracionRoutes = require("./routes/configuracion.routes");
 const ingresosRoutes = require("./routes/ingresos.routes");
+const sueldosRoutes = require("./routes/sueldos.routes");
+const stockRoutes = require("./routes/stock.routes");
+const posRoutes = require("./routes/pos.routes");
+const { runEcosystemMigrations } = require("./dbMigrations");
 const { DEFAULT_HOME_CONFIG } = require("./controllers/configuracion.controller");
 
 const app = express();
@@ -108,6 +112,9 @@ app.use(notificacionesRoutes);
 app.use(seoRoutes);
 app.use(configuracionRoutes);
 app.use(ingresosRoutes);
+app.use(sueldosRoutes);
+app.use(stockRoutes);
+app.use(posRoutes);
 
 app.get("/", (req, res) => {
   res.send("Sucursal Virtual running with Socket.io!");
@@ -215,7 +222,8 @@ httpServer.listen(PORT, async () => {
     await pool.query(
       "CREATE INDEX IF NOT EXISTS idx_ingresos_sucursal_fecha ON ingresos_mercaderia (sucursal_id, creado_en DESC);",
     );
-    console.log("✅ [DB Auto-Migration] Tablas, columnas e índices verificados (catalogo, clientes, banners_publicidad, configuracion_sitio, ingresos_mercaderia).");
+    await runEcosystemMigrations(pool);
+    console.log("✅ [DB Auto-Migration] Tablas, columnas e índices verificados (ecosistema completo Valette OS).");
   } catch (err) {
     console.error("⚠️ [DB Auto-Migration Error]:", err.message);
   }

@@ -34,6 +34,7 @@ const MERCADERIA_SUGGESTIONS = [
 const EMPTY_QUICK = {
   proveedor: "",
   mercaderia: "",
+  catalogo_id: "",
   rubro: "Vacuno",
   kg_remito: "",
   kg_balanza: "",
@@ -58,6 +59,7 @@ export default function IngresosPage() {
   const sucursalId = selectedSucursal?.id || 1;
 
   const [rows, setRows] = useState([]);
+  const [catalogoOpts, setCatalogoOpts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [rango, setRango] = useState("mes"); // hoy | semana | mes | todos
@@ -113,10 +115,18 @@ export default function IngresosPage() {
       .finally(() => {
         if (mounted) setIsLoading(false);
       });
+    fetch(`${VITE_API_URL}/catalogo?activo=true&sucursal_id=${sucursalId}`, {
+      headers: authHeaders,
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((items) => {
+        if (mounted && Array.isArray(items)) setCatalogoOpts(items);
+      })
+      .catch(() => {});
     return () => {
       mounted = false;
     };
-  }, [fetchIngresosList]);
+  }, [fetchIngresosList, sucursalId, authHeaders]);
 
   // Limpiar conexión serial al desmontar
   useEffect(() => {
@@ -226,6 +236,7 @@ export default function IngresosPage() {
           sucursal_id: sucursalId,
           proveedor: quickForm.proveedor.trim(),
           mercaderia: quickForm.mercaderia.trim(),
+          catalogo_id: quickForm.catalogo_id ? Number(quickForm.catalogo_id) : null,
           rubro: quickForm.rubro,
           kg_remito: Number.isFinite(kgRemito) ? kgRemito : kgBalanza,
           kg_balanza: kgBalanza,
@@ -240,11 +251,16 @@ export default function IngresosPage() {
       setQuickForm((prev) => ({
         ...prev,
         mercaderia: "",
+        catalogo_id: "",
         kg_remito: "",
         kg_balanza: "",
         costo_kg: "",
       }));
-      showToast(`Ingreso ${saved.lote} registrado (${fmtKg(saved.kg_balanza)}).`);
+      showToast(
+        saved.impacto_stock_aplicado
+          ? `Ingreso ${saved.lote} registrado y stock sumado en vivo (${fmtKg(saved.kg_balanza)}).`
+          : `Ingreso ${saved.lote} registrado (${fmtKg(saved.kg_balanza)}).`,
+      );
       mercaderiaInputRef.current?.focus();
     } catch (err) {
       showToast(err.message || "Error al guardar el ingreso.", "error");
@@ -619,6 +635,27 @@ export default function IngresosPage() {
                 <option key={item} value={item} />
               ))}
             </datalist>
+            <select
+              value={quickForm.catalogo_id}
+              onChange={(e) => {
+                const cid = e.target.value;
+                const prod = catalogoOpts.find((c) => String(c.id) === cid);
+                setQuickForm((prev) => ({
+                  ...prev,
+                  catalogo_id: cid,
+                  mercaderia: prod ? prod.nombre_producto : prev.mercaderia,
+                }));
+              }}
+              className="w-full mt-1 h-7 px-2 rounded-md border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700 outline-none focus:border-[#002244]"
+              title="Si elegís un producto del catálogo, suma sus kilos automáticamente al stock en vivo"
+            >
+              <option value="">Solo cámara / lote (sin sumar a corte)</option>
+              {catalogoOpts.map((c) => (
+                <option key={c.id} value={c.id}>
+                  Sumar stock: {c.nombre_producto} ({c.modo_stock === "estricto" ? "Estricto" : "Desposte"})
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="lg:col-span-1">

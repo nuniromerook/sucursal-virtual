@@ -5,24 +5,27 @@ import { useAuth } from "../../context/AuthContext";
 import { useTabNavigation } from "../../context/TabNavigationContext";
 
 const ALL_COMMANDS = [
-  { id: "pedidos", label: "Comandas Web (KDS)", group: "Operación Diaria", staffAllowed: true },
-  { id: "catalogo", label: "Catálogo & Precios", group: "Operación Diaria", staffAllowed: true },
-  { id: "ingresos", label: "Ingreso de Carne y Balanza", group: "Operación Diaria", staffAllowed: false },
-  { id: "combos", label: "Combos & Promos", group: "Sucursal Virtual", staffAllowed: false },
-  { id: "banners", label: "Banners Portada", group: "Sucursal Virtual", staffAllowed: false },
-  { id: "contenido", label: "Contenido / Inicio", group: "Sucursal Virtual", staffAllowed: false },
-  { id: "clientes", label: "Clientes & Club Valette", group: "Sucursal Virtual", staffAllowed: false },
-  { id: "notificaciones", label: "Difusión Push", group: "Sucursal Virtual", staffAllowed: false },
-  { id: "metricas", label: "Cierre Operativo y Métricas", group: "Administración", staffAllowed: false },
-  { id: "equipo", label: "Equipo & Roles", group: "Administración", staffAllowed: false },
-  { id: "ajustes", label: "Sucursal & Horarios", group: "Administración", staffAllowed: false },
+  { id: "pos", label: "POS Mostrador & Caja", group: "Operación Diaria", roles: ["manager", "cajero"] },
+  { id: "pedidos", label: "Comandas Web (KDS)", group: "Operación Diaria", roles: ["manager", "cortador"] },
+  { id: "stock", label: "Stock & Cámara en Vivo", group: "Operación Diaria", roles: ["manager", "cortador", "cajero"] },
+  { id: "catalogo", label: "Catálogo, Precios & PLU", group: "Operación Diaria", roles: ["manager", "cortador", "cajero"] },
+  { id: "ingresos", label: "Ingreso de Carne y Balanza", group: "Operación Diaria", roles: ["manager"] },
+  { id: "mi_sueldo", label: "Mi Sueldo y Adelantos", group: "Mi Cuenta", roles: ["manager", "cortador", "cajero"] },
+  { id: "combos", label: "Combos & Promos", group: "Sucursal Virtual", roles: ["manager"] },
+  { id: "banners", label: "Banners Portada", group: "Sucursal Virtual", roles: ["manager"] },
+  { id: "contenido", label: "Contenido / Inicio", group: "Sucursal Virtual", roles: ["manager"] },
+  { id: "clientes", label: "Clientes & Club Valette", group: "Sucursal Virtual", roles: ["manager"] },
+  { id: "notificaciones", label: "Difusión Push", group: "Sucursal Virtual", roles: ["manager"] },
+  { id: "metricas", label: "Cierre Operativo Unificado", group: "Administración", roles: ["manager"] },
+  { id: "equipo", label: "Equipo, Roles & Sueldos", group: "Administración", roles: ["manager"] },
+  { id: "ajustes", label: "Sucursal, Horarios & Balanzas", group: "Administración", roles: ["manager"] },
 ];
 
 export default function CommandPalette({ open, onClose }) {
   const dialogRef = useRef(null);
   const inputRef = useRef(null);
   const [query, setQuery] = useState("");
-  const { isManager } = useAuth();
+  const { isManager, isCajero } = useAuth();
   const { switchTab } = useTabNavigation();
 
   useEffect(() => {
@@ -37,9 +40,8 @@ export default function CommandPalette({ open, onClose }) {
   }, [open]);
 
   const commands = useMemo(() => {
-    const allowed = isManager
-      ? ALL_COMMANDS
-      : ALL_COMMANDS.filter((c) => c.staffAllowed);
+    const roleKey = isManager ? "manager" : isCajero ? "cajero" : "cortador";
+    const allowed = ALL_COMMANDS.filter((c) => c.roles.includes(roleKey));
     const term = query.trim().toLowerCase();
     if (!term) return allowed;
     return allowed.filter(
@@ -48,7 +50,7 @@ export default function CommandPalette({ open, onClose }) {
         c.group.toLowerCase().includes(term) ||
         c.id.includes(term),
     );
-  }, [isManager, query]);
+  }, [isManager, isCajero, query]);
 
   const handleSelect = (id) => {
     setQuery("");

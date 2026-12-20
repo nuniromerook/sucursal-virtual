@@ -75,6 +75,10 @@ const getCatalogo = async (req, res) => {
       c.nombre_producto ASC`;
   }
 
+  const parsedSucId = Number(sucursal_id) || 1;
+  valores.push(parsedSucId);
+  const sucParamIdx = valores.length;
+
   const whereClause = condiciones.length
     ? `WHERE ${condiciones.join(" AND ")}`
     : "";
@@ -83,8 +87,12 @@ const getCatalogo = async (req, res) => {
     const query = `SELECT c.*, 
               ${PROMOS_ACTIVAS_SUBQUERY},
               COALESCE((SELECT COUNT(*)::int FROM cliente_favoritos f WHERE f.catalogo_id = c.id), 0) AS total_favoritos,
+              COALESCE(ss.stock_actual, 0)::numeric AS stock_actual,
+              COALESCE(ss.stock_minimo, 0)::numeric AS stock_minimo,
+              COALESCE(c.precio_mostrador, c.precio)::numeric AS precio_efectivo_mostrador,
               NOT c.sin_stock AS en_stock
        FROM catalogo c
+       LEFT JOIN stock_sucursal ss ON ss.catalogo_id = c.id AND ss.sucursal_id = $${sucParamIdx}
        ${whereClause}
        ${orderClause}`;
 
@@ -162,6 +170,10 @@ const createCatalogoItem = async (req, res) => {
     grasas,
     precio,
     precio_anterior,
+    precio_mostrador,
+    plu,
+    modo_stock,
+    stock_minimo,
     activo,
     destacar,
     gana_puntos,
@@ -179,15 +191,28 @@ const createCatalogoItem = async (req, res) => {
     });
   }
 
+  const cleanPlu =
+    plu !== undefined && plu !== null && String(plu).trim() !== ""
+      ? String(plu).trim().replace(/\D/g, "").slice(0, 12) || null
+      : null;
+  const cleanModo = modo_stock === "estricto" ? "estricto" : "desposte";
+  const cleanPrecioMostrador =
+    precio_mostrador !== undefined &&
+    precio_mostrador !== null &&
+    precio_mostrador !== ""
+      ? Number(precio_mostrador)
+      : null;
+
   try {
     const result = await pool.query(
       `INSERT INTO catalogo (
          nombre_producto, slug, descripcion, especie, categoria,
          imagen_url, unidad_medida, calorias, proteinas, grasas,
-         precio, precio_anterior, activo, destacar, gana_puntos, puntos, sin_stock,
+         precio, precio_anterior, precio_mostrador, plu, modo_stock,
+         activo, destacar, gana_puntos, puntos, sin_stock,
          opciones_corte, metodos_coccion, rinde_personas, badge
        )
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
        RETURNING *`,
       [
         nombre_producto,
@@ -202,6 +227,9 @@ const createCatalogoItem = async (req, res) => {
         grasas ?? null,
         precio ?? 0,
         precio_anterior ?? 0,
+        cleanPrecioMostrador,
+        cleanPlu,
+        cleanModo,
         activo ?? true,
         destacar ?? false,
         gana_puntos ?? false,
@@ -214,13 +242,27 @@ const createCatalogoItem = async (req, res) => {
       ],
     );
 
-    res.status(201).json(result.rows[0]);
-    emitirCambioCatalogo({ tipo: "create", producto: result.rows[0] });
+    const created = result.rows[0];
+    if (stock_minimo !== undefined && stock_minimo !== "" && stock_minimo !== null) {
+      await pool.query(
+        `INSERT INTO stock_sucursal (sucursal_id, catalogo_id, stock_actual, stock_minimo)
+         VALUES (1, $1, 0, $2)
+         ON CONFLICT (sucursal_id, catalogo_id)
+         DO UPDATE SET stock_minimo = EXCLUDED.stock_minimo, actualizado_en = NOW()`,
+        [created.id, Math.max(0, Number(stock_minimo) || 0)],
+      );
+    }
+
+    res.status(201).json(created);
+    emitirCambioCatalogo({ tipo: "create", producto: created });
   } catch (error) {
     if (error.code === "23505") {
-      return res
-        .status(409)
-        .json({ error: "Ya existe un producto con ese slug" });
+      const isPluDup = String(error.constraint || error.detail || "").includes("plu");
+      return res.status(409).json({
+        error: isPluDup
+          ? "Ya existe otro producto con ese código PLU de balanza."
+          : "Ya existe un producto con ese slug",
+      });
     }
 
     console.error("Error al crear el producto:", error.message);
@@ -244,6 +286,10 @@ const updateCatalogoItem = async (req, res) => {
     grasas,
     precio,
     precio_anterior,
+    precio_mostrador,
+    plu,
+    modo_stock,
+    stock_minimo,
     activo,
     destacar,
     gana_puntos,
@@ -254,6 +300,19 @@ const updateCatalogoItem = async (req, res) => {
     rinde_personas,
     badge,
   } = req.body;
+
+  const hasPrecioMostrador = precio_mostrador !== undefined;
+  const parsedPrecioMostrador =
+    precio_mostrador === "" || precio_mostrador === null
+      ? null
+      : Number(precio_mostrador);
+  const hasPlu = plu !== undefined;
+  const parsedPlu =
+    plu === "" || plu === null
+      ? null
+      : String(plu).trim().replace(/\D/g, "").slice(0, 12) || null;
+  const parsedModo =
+    modo_stock === "estricto" || modo_stock === "desposte" ? modo_stock : null;
 
   try {
     const result = await pool.query(
@@ -279,8 +338,11 @@ const updateCatalogoItem = async (req, res) => {
          metodos_coccion = COALESCE($19, metodos_coccion),
          rinde_personas = COALESCE($20, rinde_personas),
          badge = COALESCE($21, badge),
+         precio_mostrador = CASE WHEN $22::boolean THEN $23::numeric ELSE precio_mostrador END,
+         plu = CASE WHEN $24::boolean THEN $25::varchar ELSE plu END,
+         modo_stock = COALESCE($26, modo_stock),
          actualizado_en = now()
-       WHERE id = $22
+       WHERE id = $27
        RETURNING *`,
       [
         nombre_producto !== undefined ? nombre_producto : null,
@@ -304,6 +366,11 @@ const updateCatalogoItem = async (req, res) => {
         metodos_coccion !== undefined ? (Array.isArray(metodos_coccion) ? JSON.stringify(metodos_coccion) : metodos_coccion) : null,
         rinde_personas !== undefined ? rinde_personas : null,
         badge !== undefined ? badge : null,
+        hasPrecioMostrador,
+        hasPrecioMostrador ? parsedPrecioMostrador : null,
+        hasPlu,
+        hasPlu ? parsedPlu : null,
+        parsedModo,
         id,
       ],
     );
@@ -312,13 +379,26 @@ const updateCatalogoItem = async (req, res) => {
       return res.status(404).json({ error: "Producto no encontrado" });
     }
 
+    if (stock_minimo !== undefined && stock_minimo !== "" && stock_minimo !== null) {
+      await pool.query(
+        `INSERT INTO stock_sucursal (sucursal_id, catalogo_id, stock_actual, stock_minimo)
+         VALUES (1, $1, 0, $2)
+         ON CONFLICT (sucursal_id, catalogo_id)
+         DO UPDATE SET stock_minimo = EXCLUDED.stock_minimo, actualizado_en = NOW()`,
+        [id, Math.max(0, Number(stock_minimo) || 0)],
+      );
+    }
+
     res.json(result.rows[0]);
     emitirCambioCatalogo({ tipo: "update", producto: result.rows[0] });
   } catch (error) {
     if (error.code === "23505") {
-      return res
-        .status(409)
-        .json({ error: "Ya existe un producto con ese slug" });
+      const isPluDup = String(error.constraint || error.detail || "").includes("plu");
+      return res.status(409).json({
+        error: isPluDup
+          ? "Ya existe otro producto con ese código PLU de balanza."
+          : "Ya existe un producto con ese slug",
+      });
     }
 
     console.error("Error al actualizar el producto:", error.message);

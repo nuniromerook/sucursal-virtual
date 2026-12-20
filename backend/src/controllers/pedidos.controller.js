@@ -1,6 +1,7 @@
 // backend/src/controllers/pedidos.controller.js
 const pool = require("../db");
 const { estimateShipping } = require("../services/pedidosya.service");
+const { adjustStockTx, emitStockUpdates } = require("../services/stock.service");
 const {
   emitirNuevoPedido,
   emitirActualizacionPedido,
@@ -671,6 +672,56 @@ const actualizarEstadoPedido = async (req, res) => {
 
     if (updateRes.rows.length === 0) {
       return res.status(404).json({ error: "Pedido no encontrado." });
+    }
+
+    const pedidoRow = updateRes.rows[0];
+    const estLower = String(pedidoRow.estado_local || "").toLowerCase();
+    const shouldDeductStock =
+      !pedidoRow.stock_descontado &&
+      ["pesado", "listo", "en_camino", "entregado"].includes(estLower);
+    const shouldRevertStock =
+      Boolean(pedidoRow.stock_descontado) && estLower === "cancelado";
+
+    if (shouldDeductStock || shouldRevertStock) {
+      const stockClient = await pool.connect();
+      const stockEvents = [];
+      try {
+        await stockClient.query("BEGIN");
+        const itemsDb = await stockClient.query(
+          `SELECT catalogo_id, cantidad_kg_solicitada, peso_real
+           FROM pedido_items WHERE pedido_id = $1`,
+          [id],
+        );
+        for (const it of itemsDb.rows) {
+          const kg = Number(it.peso_real || it.cantidad_kg_solicitada || 0);
+          if (kg <= 0 || !it.catalogo_id) continue;
+          const ev = await adjustStockTx(stockClient, {
+            sucursalId: pedidoRow.sucursal_id || 1,
+            catalogoId: it.catalogo_id,
+            deltaKg: shouldDeductStock ? -kg : kg,
+            tipo: shouldDeductStock ? "venta_web" : "anulacion",
+            referenciaTipo: "pedido",
+            referenciaId: Number(id),
+            nota: shouldDeductStock
+              ? `Venta web pedido #${id}`
+              : `Reversión pedido web #${id} cancelado`,
+            usuarioId: req.user?.id || null,
+            usuarioNombre: String(req.user?.nombre || "").trim().slice(0, 120),
+          });
+          if (ev) stockEvents.push(ev);
+        }
+        await stockClient.query(
+          `UPDATE pedidos SET stock_descontado = $1 WHERE id = $2`,
+          [shouldDeductStock, id],
+        );
+        await stockClient.query("COMMIT");
+        emitStockUpdates(stockEvents);
+      } catch (stockErr) {
+        await stockClient.query("ROLLBACK");
+        console.error("⚠️ [Stock Sync Pedido]:", stockErr.message);
+      } finally {
+        stockClient.release();
+      }
     }
 
     const pedidoActualizado = await obtenerPedidoEnriquecido(pool, id);

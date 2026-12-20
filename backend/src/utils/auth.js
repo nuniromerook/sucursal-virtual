@@ -1,8 +1,9 @@
 // backend/src/utils/auth.js
 const crypto = require("crypto");
 
-const STAFF_ROLES = ["propietario", "admin", "encargado", "cortador"];
+const STAFF_ROLES = ["propietario", "admin", "encargado", "cortador", "cajero"];
 const MANAGER_ROLES = ["propietario", "admin", "encargado"];
+const CAJA_ROLES = ["propietario", "admin", "encargado", "cajero"];
 const OWNER_ADMIN_ROLES = ["propietario", "admin"];
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -215,9 +216,30 @@ function requireRoles(...allowedRoles) {
   };
 }
 
+/**
+ * Middleware: requiere rol autorizado para operar POS Mostrador / Caja
+ */
+function requireCaja(req, res, next) {
+  const decoded = getOptionalAuth(req);
+  if (!decoded) {
+    return res
+      .status(401)
+      .json({ error: "Acceso no autorizado. Iniciá sesión en el panel." });
+  }
+  const rol = String(decoded.rol || "").toLowerCase();
+  if (!CAJA_ROLES.includes(rol)) {
+    return res.status(403).json({
+      error: "Permisos insuficientes. Se requiere rol de Caja, Encargado, Admin o Propietario.",
+    });
+  }
+  req.user = decoded;
+  next();
+}
+
 module.exports = {
   STAFF_ROLES,
   MANAGER_ROLES,
+  CAJA_ROLES,
   OWNER_ADMIN_ROLES,
   hashPassword,
   verifyPassword,
@@ -227,5 +249,6 @@ module.exports = {
   requireAuth,
   requireStaff,
   requireAdmin,
+  requireCaja,
   requireRoles,
 };

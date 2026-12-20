@@ -1,5 +1,5 @@
 // admin/src/pages/EquipoPage.jsx
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   UserPlus,
   Edit2,
@@ -11,16 +11,27 @@ import {
   Check,
   Phone,
   Mail,
+  Wallet,
+  Calculator,
 } from "lucide-react";
 import { VITE_API_URL } from "../config/api";
 import { useAdmin } from "../context/AdminContext";
 import { useAuth } from "../context/AuthContext";
+import { formatMoney } from "../utils/formatters";
+import SueldoModal from "../components/equipo/SueldoModal";
 
 const ROLE_OPTIONS = [
   { id: "propietario", label: "Propietario", cls: "bg-purple-100 text-purple-800 border-purple-200" },
   { id: "admin", label: "Administrador", cls: "bg-blue-100 text-[#002244] border-blue-200" },
   { id: "encargado", label: "Encargado de Mostrador", cls: "bg-emerald-100 text-emerald-800 border-emerald-200" },
+  { id: "cajero", label: "Cajero (POS & Caja)", cls: "bg-cyan-100 text-cyan-900 border-cyan-200" },
   { id: "cortador", label: "Cortador (KDS & Stock)", cls: "bg-amber-100 text-amber-900 border-amber-200" },
+];
+
+const FRECUENCIA_OPTIONS = [
+  { id: "mensual", label: "Mensual" },
+  { id: "quincenal", label: "Quincenal" },
+  { id: "semanal", label: "Semanal" },
 ];
 
 const EMPTY_EMP = {
@@ -31,6 +42,8 @@ const EMPTY_EMP = {
   email: "",
   password: "",
   telefono: "",
+  sueldo_base: "",
+  frecuencia_pago: "mensual",
   activo: true,
 };
 
@@ -44,6 +57,22 @@ export default function EquipoPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_EMP);
   const [isSaving, setIsSaving] = useState(false);
+  const [sueldoTarget, setSueldoTarget] = useState(null);
+
+  const resumenEquipo = useMemo(() => {
+    return empleados.reduce(
+      (acc, emp) => {
+        if (emp.activo === false) return acc;
+        acc.base += Number(emp.periodo_sueldo_base || emp.sueldo_base || 0);
+        acc.adelantos +=
+          Number(emp.periodo_total_adelantos || 0) +
+          Number(emp.periodo_total_carne || 0);
+        acc.pendiente += Number(emp.periodo_saldo_neto ?? emp.sueldo_base ?? 0);
+        return acc;
+      },
+      { base: 0, adelantos: 0, pendiente: 0 },
+    );
+  }, [empleados]);
 
   const fetchEquipo = useCallback(async () => {
     const res = await fetch(`${VITE_API_URL}/sucursales/${sucursalId}/empleados`, {
@@ -92,6 +121,8 @@ export default function EquipoPage() {
       email: emp.email || "",
       password: "",
       telefono: emp.telefono || "",
+      sueldo_base: emp.sueldo_base ? String(emp.sueldo_base) : "",
+      frecuencia_pago: emp.frecuencia_pago || "mensual",
       activo: emp.activo !== false,
     });
     setModalOpen(true);
@@ -119,6 +150,8 @@ export default function EquipoPage() {
         rol: form.rol,
         email: form.email.trim().toLowerCase() || null,
         telefono: form.telefono.trim() || null,
+        sueldo_base: Number(form.sueldo_base) || 0,
+        frecuencia_pago: form.frecuencia_pago || "mensual",
         activo: Boolean(form.activo),
       };
       if (form.password.trim()) {
@@ -169,10 +202,10 @@ export default function EquipoPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-extrabold text-slate-900 tracking-tight">
-            Equipo y Roles de Sucursal
+            Equipo, Roles y Sueldos
           </h1>
           <p className="text-xs text-slate-500">
-            Accesos por rol (Propietario, Admin, Encargado y Cortador) con privacidad de domicilios protegida.
+            Accesos por rol (Propietario, Admin, Encargado, Cajero y Cortador) con cuenta corriente de adelantos y carne.
           </p>
         </div>
 
@@ -197,6 +230,34 @@ export default function EquipoPage() {
         </div>
       </div>
 
+      {/* KPIs rápidos de nómina abierta para Administración */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-2xs">
+          <div className="text-[11px] font-bold text-slate-500">
+            Masa salarial base activa
+          </div>
+          <div className="text-lg font-black text-slate-900 tabular-nums mt-0.5">
+            {formatMoney(resumenEquipo.base)}
+          </div>
+        </div>
+        <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-2xs">
+          <div className="text-[11px] font-bold text-rose-700">
+            Adelantos + carne en períodos abiertos
+          </div>
+          <div className="text-lg font-black text-[#c53030] tabular-nums mt-0.5">
+            - {formatMoney(resumenEquipo.adelantos)}
+          </div>
+        </div>
+        <div className="p-3.5 rounded-2xl bg-[#002244] text-white shadow-2xs">
+          <div className="text-[11px] font-bold text-slate-300">
+            Saldo neto pendiente de pago
+          </div>
+          <div className="text-lg font-black text-amber-300 tabular-nums mt-0.5">
+            {formatMoney(resumenEquipo.pendiente)}
+          </div>
+        </div>
+      </div>
+
       {/* Tabla ERP de Equipo */}
       <div className="bg-white rounded-xl border border-slate-200/90 shadow-native overflow-hidden">
         {empleados.length === 0 ? (
@@ -218,8 +279,9 @@ export default function EquipoPage() {
                 <tr>
                   <th scope="col">Miembro</th>
                   <th scope="col">Rol</th>
+                  <th scope="col">Sueldo / Saldo actual</th>
                   <th scope="col">Contacto</th>
-                  <th scope="col">Actividad / Estado</th>
+                  <th scope="col">Actividad</th>
                   <th scope="col" className="text-right">
                     Acciones
                   </th>
@@ -228,8 +290,11 @@ export default function EquipoPage() {
               <tbody>
                 {empleados.map((emp) => {
                   const roleMeta =
-                    ROLE_OPTIONS.find((r) => r.id === emp.rol) || ROLE_OPTIONS[3];
+                    ROLE_OPTIONS.find((r) => r.id === emp.rol) || ROLE_OPTIONS[4];
                   const isMe = Number(emp.id) === Number(user?.id);
+                  const totalDesc =
+                    Number(emp.periodo_total_adelantos || 0) +
+                    Number(emp.periodo_total_carne || 0);
 
                   return (
                     <tr
@@ -247,7 +312,7 @@ export default function EquipoPage() {
                         </div>
                         {emp.apodo && (
                           <div className="text-[11px] font-normal text-slate-400">
-                            Apodo KDS: {emp.apodo}
+                            Apodo: {emp.apodo}
                           </div>
                         )}
                       </th>
@@ -257,6 +322,18 @@ export default function EquipoPage() {
                         >
                           {emp.rol}
                         </span>
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <div className="font-mono font-extrabold text-slate-900">
+                          {formatMoney(emp.periodo_saldo_neto ?? emp.sueldo_base ?? 0)}
+                          <span className="ml-1.5 text-[10px] font-sans font-semibold text-slate-400 uppercase">
+                            {emp.frecuencia_pago || "mensual"}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono">
+                          Base {formatMoney(emp.periodo_sueldo_base || emp.sueldo_base || 0)}
+                          {totalDesc > 0 ? ` · Desc -${formatMoney(totalDesc)}` : ""}
+                        </div>
                       </td>
                       <td className="whitespace-nowrap">
                         <div className="text-slate-700 flex items-center gap-1.5">
@@ -279,6 +356,13 @@ export default function EquipoPage() {
                                 {emp.pedidos_hoy || 0} cortes hoy
                               </span>
                             </>
+                          ) : emp.rol === "cajero" ? (
+                            <>
+                              <Calculator className="w-3.5 h-3.5 text-cyan-700" />
+                              <span>
+                                {emp.activo ? "Caja activa" : "Desactivado"}
+                              </span>
+                            </>
                           ) : (
                             <>
                               <Shield className="w-3.5 h-3.5 text-[#002244]" />
@@ -291,6 +375,14 @@ export default function EquipoPage() {
                       </td>
                       <td className="text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1 justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setSueldoTarget(emp)}
+                            className="px-2.5 py-1 rounded-md border border-[#002244]/20 bg-[#002244]/5 hover:bg-[#002244] text-[#002244] hover:text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                          >
+                            <Wallet className="w-3 h-3" />
+                            <span>Sueldo</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleOpenEdit(emp)}
@@ -405,6 +497,41 @@ export default function EquipoPage() {
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
+                    Sueldo Base ($)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={form.sueldo_base}
+                    onChange={(e) =>
+                      setForm({ ...form, sueldo_base: e.target.value })
+                    }
+                    placeholder="1300000"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-mono font-bold outline-none focus:bg-white focus:border-[#002244]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Liquidación
+                  </label>
+                  <select
+                    value={form.frecuencia_pago}
+                    onChange={(e) =>
+                      setForm({ ...form, frecuencia_pago: e.target.value })
+                    }
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-bold outline-none focus:bg-white focus:border-[#002244]"
+                  >
+                    {FRECUENCIA_OPTIONS.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
                     Teléfono
                   </label>
                   <input
@@ -462,6 +589,14 @@ export default function EquipoPage() {
           </div>
         </div>
       )}
+      {/* Modal Sueldos, Adelantos y Recibos */}
+      <SueldoModal
+        key={sueldoTarget?.id || "sueldo-closed"}
+        empleado={sueldoTarget}
+        open={Boolean(sueldoTarget)}
+        onClose={() => setSueldoTarget(null)}
+        onUpdated={loadEquipo}
+      />
     </div>
   );
 }

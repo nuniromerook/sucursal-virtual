@@ -39,6 +39,7 @@ export default function ProductTable({
         !term ||
         p.nombre_producto?.toLowerCase().includes(term) ||
         p.categoria?.toLowerCase().includes(term) ||
+        String(p.plu || "").toLowerCase().includes(term) ||
         String(p.id || "").includes(term);
 
       const matchCat =
@@ -330,7 +331,15 @@ export default function ProductTable({
                             {p.nombre_producto}
                           </div>
                           <div className="text-[10px] font-mono text-slate-400">
-                            ID {p.id} · x {p.unidad_medida || "kg"}
+                            ID {p.id}
+                            {p.plu ? ` · PLU ${p.plu}` : ""}
+                            {" · "}x {p.unidad_medida || "kg"}
+                            {p.precio_mostrador != null &&
+                              Number(p.precio_mostrador) !== Number(p.precio) && (
+                                <span className="ml-1.5 text-[#002244] font-bold">
+                                  · Mostrador {formatMoney(p.precio_mostrador)}
+                                </span>
+                              )}
                           </div>
                         </div>
                       </div>

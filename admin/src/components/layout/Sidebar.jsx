@@ -13,6 +13,9 @@ import {
   UserCog,
   Store,
   X,
+  ScanBarcode,
+  Boxes,
+  Wallet,
 } from "lucide-react";
 import { useAdmin } from "../../context/AdminContext";
 import { useAuth } from "../../context/AuthContext";
@@ -25,7 +28,7 @@ export default function Sidebar({
   onCloseMobile,
 }) {
   const { pedidosPendientesCount, selectedSucursal } = useAdmin();
-  const { isManager } = useAuth();
+  const { isManager, isCajero, isCortador } = useAuth();
   const { isConnected } = useSocket();
   const { activeTab, switchTab } = useTabNavigation();
 
@@ -34,12 +37,24 @@ export default function Sidebar({
       title: "Operación Diaria",
       items: [
         {
+          id: "pos",
+          label: "POS Mostrador & Caja",
+          icon: ScanBarcode,
+          allowed: isManager || isCajero,
+        },
+        {
           id: "pedidos",
           label: "Comandas Web (KDS)",
           icon: ClipboardList,
           badge: pedidosPendientesCount > 0 ? pedidosPendientesCount : null,
           badgeClass: "bg-red-50 text-[#c53030]",
-          staffAllowed: true,
+          allowed: isManager || isCortador,
+        },
+        {
+          id: "stock",
+          label: "Stock & Cámara",
+          icon: Boxes,
+          allowed: isManager || isCortador || isCajero,
         },
         {
           id: "catalogo",
@@ -47,13 +62,24 @@ export default function Sidebar({
           icon: Layers,
           badge: totalCortes > 0 ? totalCortes : null,
           badgeClass: "bg-slate-100 text-slate-600",
-          staffAllowed: true,
+          allowed: isManager || isCortador || isCajero,
         },
         {
           id: "ingresos",
           label: "Ingreso de Carne",
           icon: ArrowDownToLine,
-          staffAllowed: false,
+          allowed: isManager,
+        },
+      ],
+    },
+    {
+      title: "Mi Cuenta",
+      items: [
+        {
+          id: "mi_sueldo",
+          label: "Mi Sueldo",
+          icon: Wallet,
+          allowed: true,
         },
       ],
     },
@@ -64,31 +90,31 @@ export default function Sidebar({
           id: "combos",
           label: "Combos & Promos",
           icon: Tag,
-          staffAllowed: false,
+          allowed: isManager,
         },
         {
           id: "banners",
           label: "Banners Portada",
           icon: ImageIcon,
-          staffAllowed: false,
+          allowed: isManager,
         },
         {
           id: "contenido",
           label: "Contenido / Inicio",
           icon: LayoutTemplate,
-          staffAllowed: false,
+          allowed: isManager,
         },
         {
           id: "clientes",
           label: "Clientes & Club",
           icon: Users,
-          staffAllowed: false,
+          allowed: isManager,
         },
         {
           id: "notificaciones",
           label: "Difusión Push",
           icon: BellRing,
-          staffAllowed: false,
+          allowed: isManager,
         },
       ],
     },
@@ -99,19 +125,19 @@ export default function Sidebar({
           id: "metricas",
           label: "Cierre Operativo",
           icon: BarChart3,
-          staffAllowed: false,
+          allowed: isManager,
         },
         {
           id: "equipo",
-          label: "Equipo & Roles",
+          label: "Equipo & Sueldos",
           icon: UserCog,
-          staffAllowed: false,
+          allowed: isManager,
         },
         {
           id: "ajustes",
-          label: "Sucursal & Horarios",
+          label: "Sucursal & Balanzas",
           icon: Store,
-          staffAllowed: false,
+          allowed: isManager,
         },
       ],
     },
@@ -120,7 +146,7 @@ export default function Sidebar({
   const visibleGroups = groups
     .map((g) => ({
       ...g,
-      items: isManager ? g.items : g.items.filter((it) => it.staffAllowed),
+      items: g.items.filter((it) => it.allowed),
     }))
     .filter((g) => g.items.length > 0);
 
