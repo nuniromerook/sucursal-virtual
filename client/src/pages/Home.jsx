@@ -334,7 +334,7 @@ export const Home = ({
     sectionsWithProducts.length > 0 || (!searchQuery.trim() && !onlyStock);
 
   return (
-    <div className="max-w-6xl mx-auto flex flex-col bg-slate-100">
+    <div className="max-w-6xl mx-auto flex flex-col">
       <div className="px-4 sm:px-6 pt-4 sm:pt-5 flex flex-col gap-0.5">
         <h1 className="text-2xl sm:text-[26px] font-black tracking-tight text-slate-900 leading-tight">
           {homeHeader.title}
