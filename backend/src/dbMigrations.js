@@ -2,6 +2,8 @@
 // Auto-migraciones idempotentes del ecosistema Valette OS:
 // Sueldos/Adelantos, Stock Híbrido en vivo, POS Mostrador (2 cajas + EAN-13) y Caja Diaria.
 
+const { DEFAULT_FOOTER_CONFIG } = require("./controllers/configuracion.controller");
+
 const DEFAULT_CONFIG_BALANZA = {
   prefijo_peso: "20",
   prefijo_importe: "21",
@@ -217,6 +219,14 @@ async function runEcosystemMigrations(pool) {
     );
     CREATE INDEX IF NOT EXISTS idx_ventas_pos_items_venta ON ventas_mostrador_items (venta_id);
   `);
+
+  // 12. Seed idempotente en configuracion_sitio para Sucursal Física Moreno y Redes Sociales
+  await pool.query(
+    `INSERT INTO configuracion_sitio (clave, valor)
+     VALUES ($1, $2::jsonb)
+     ON CONFLICT (clave) DO NOTHING`,
+    ["sucursales_fisicas_redes", JSON.stringify(DEFAULT_FOOTER_CONFIG)],
+  );
 }
 
 module.exports = {

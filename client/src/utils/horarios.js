@@ -145,7 +145,7 @@ export function getBranchOpenStatus(branch) {
           dayIndex,
           hour,
           shortText: "Cerrado",
-          detailText: `Abre hoy a las ${todayCfg.apertura}`,
+          detailText: `Abrimos hoy a las ${todayCfg.apertura}`,
           badgeText: `Cerrado · Abrimos a las ${todayCfg.apertura}hs`,
         };
       }
@@ -165,8 +165,8 @@ export function getBranchOpenStatus(branch) {
         dayIndex,
         hour,
         shortText: "Cerrado",
-        detailText: `Abre ${whenLabel} a las ${nextCfg.apertura}`,
-        badgeText: `Cerrado · Abre ${whenLabel} ${nextCfg.apertura}hs`,
+        detailText: `Abrimos ${whenLabel} a las ${nextCfg.apertura}`,
+        badgeText: `Cerrado · Abrimos ${whenLabel} a las ${nextCfg.apertura}hs`,
       };
     }
   }
@@ -198,9 +198,13 @@ export function resolveHomeHeaderContent(homeConfig, branch, firstName = "") {
   }
 
   const cleanGreeting =
-    String(greetingBase).replace(/[!¡]+$/g, "").trim() || "Hola";
+    String(greetingBase)
+      .replace(/[!¡]+$/g, "")
+      .trim() || "Hola";
   const cleanName = String(firstName || "").trim();
-  const title = cleanName ? `${cleanGreeting}, ${cleanName}!` : `${cleanGreeting}!`;
+  const title = cleanName
+    ? `${cleanGreeting}, ${cleanName}!`
+    : `${cleanGreeting}!`;
 
   const expiraMs = cfg.mensaje_manual_expira
     ? new Date(cfg.mensaje_manual_expira).getTime()

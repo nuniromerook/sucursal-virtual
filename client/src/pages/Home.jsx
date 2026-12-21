@@ -393,11 +393,6 @@ export const Home = ({
         />
       </div>
 
-      {/* 4. Sección de Combos con Scroll Horizontal Oficial */}
-      <div className="mt-2">
-        <CombosSection searchQuery={searchQuery} />
-      </div>
-
       {/* 4b. Sección "Resultados de búsqueda" (scroll horizontal como el resto de secciones, visible solo si hay texto) */}
       {hasSearchQuery && (
         <div
