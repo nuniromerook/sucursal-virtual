@@ -1,6 +1,11 @@
 // src/App.jsx
 import React, { useState, useMemo, useEffect, useCallback } from "react";
-import { BrowserRouter, useSearchParams, useLocation, useNavigate } from "react-router-dom";
+import {
+  BrowserRouter,
+  useSearchParams,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import { trackPageView, trackEvent } from "@/utils/analytics";
 import { ToastProvider, useToast } from "@/context/ToastContext";
 import { LocationProvider } from "@/context/LocationContext";
@@ -39,11 +44,8 @@ function AppContent() {
   const { getProductBySlugOrId, refreshCatalogo } = useCatalogo();
   const { isAuthenticated, refreshProfile, refreshRecompensas } = useAuth();
   const { showToast } = useToast();
-  const {
-    isNotificationsOpen,
-    setIsNotificationsOpen,
-    refreshNotifications,
-  } = useNotifications();
+  const { isNotificationsOpen, setIsNotificationsOpen, refreshNotifications } =
+    useNotifications();
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -151,7 +153,7 @@ function AppContent() {
       newParams.set("producto", product.slug || product.id);
       setSearchParams(newParams);
     },
-    [searchParams, setSearchParams]
+    [searchParams, setSearchParams],
   );
 
   const closeProductInUrl = useCallback(() => {
@@ -214,7 +216,11 @@ function AppContent() {
         const target = String(action.target || "").toLowerCase();
         if (target === "club" || target === "puntos" || target === "points") {
           handleOpenProfile("points");
-        } else if (target === "perfil" || target === "cuenta" || target === "auth") {
+        } else if (
+          target === "perfil" ||
+          target === "cuenta" ||
+          target === "auth"
+        ) {
           handleOpenProfile("main");
         } else if (target === "sucursal" || target === "direccion") {
           setIsBranchModalOpen(true);
@@ -302,7 +308,7 @@ function AppContent() {
   ]);
 
   return (
-    <div className="min-h-screen pb-24 lg:pb-12 bg-[#F6F8FA]">
+    <div className="min-h-screen pb-24 lg:pb-12">
       {/* 1. Header con Buscador Inteligente en Mobile/Desktop, Filtros, Carrito y Menú */}
       <Navbar
         searchQuery={searchQuery}
@@ -318,10 +324,7 @@ function AppContent() {
       />
 
       {/* 1b. Pull-to-Refresh nativo 2026 debajo de la Navbar fija */}
-      <PullToRefresh
-        onRefresh={handleManualRefresh}
-        disabled={hasOpenModal}
-      />
+      <PullToRefresh onRefresh={handleManualRefresh} disabled={hasOpenModal} />
 
       {/* 2. Pantalla Principal Integral con Todas las Secciones y Combos */}
       <main className="relative w-full">
@@ -405,7 +408,11 @@ function AppContent() {
       />
 
       <OrderTrackingModal
-        key={isTrackingModalOpen ? `track-${trackingOrderId || "live"}` : "track-closed"}
+        key={
+          isTrackingModalOpen
+            ? `track-${trackingOrderId || "live"}`
+            : "track-closed"
+        }
         isOpen={isTrackingModalOpen}
         orderId={trackingOrderId}
         onBack={() => {
